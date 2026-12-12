@@ -15,11 +15,11 @@ cp .env.example .env
 npm run dev
 ```
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | API on :4000 and web app on :5173 |
-| `npm run check` | Type checks, linting and tests |
+| Command         | What it does                          |
+| --------------- | ------------------------------------- |
+| `npm run dev`   | API on :4000 and web app on :5173     |
+| `npm run check` | Type checks, linting and tests        |
 | `npm run build` | Production build of client and server |
-| `npm start` | Runs the production build |
+| `npm start`     | Runs the production build             |
 
 Progress is tracked in [docs/implementation-progress.md](docs/implementation-progress.md).
