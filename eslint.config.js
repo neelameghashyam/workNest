@@ -25,6 +25,7 @@ export default tseslint.config(
     },
   },
   { files: ['server/**', 'shared/**', 'e2e/**', '*.{js,ts}'], languageOptions: { globals: globals.node } },
+  { files: ['client/public/**'], languageOptions: { globals: globals.browser } },
   {
     files: ['server/src/**/*.ts'],
     rules: { 'no-console': 'error' },
