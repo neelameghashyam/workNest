@@ -15,6 +15,7 @@
     "dev": "concurrently -k -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client && npm run build -w server",
     "start": "npm run start -w server",
+    "drive:authorize": "npm run drive:authorize -w server",
     "typecheck": "npm run typecheck -ws",
     "lint": "eslint .",
     "format": "prettier --write .",

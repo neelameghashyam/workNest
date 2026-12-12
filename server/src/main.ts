@@ -4,9 +4,10 @@ import { config } from 'dotenv';
 import { createApp } from './app';
 import { ConfigError, loadEnv, type Env } from './config/env';
 import type { AppContext } from './context';
+import { GoogleDriveDriver } from './integrations/google-drive/google-drive-driver';
 import { DriveStorageService } from './integrations/storage/drive-storage-service';
 import { LocalDiskDriver } from './integrations/storage/local-driver';
-import type { StorageDriver } from './integrations/storage/types';
+import { DriverError, type StorageDriver } from './integrations/storage/types';
 import { newToken } from './lib/crypto';
 import { createLogger } from './lib/logger';
 import { GoogleIdentityProvider } from './modules/auth/identity';
@@ -15,8 +16,7 @@ import { startScheduler } from './scheduler';
 config({ path: path.resolve(import.meta.dirname, '../../.env'), quiet: true });
 
 function createDriver(env: Env): StorageDriver {
-  if (env.storageDriver === 'google-drive')
-    throw new ConfigError('The Google Drive driver is not available in this build yet');
+  if (env.storageDriver === 'google-drive' && env.drive) return new GoogleDriveDriver(env.drive);
   return new LocalDiskDriver(env.localDataDir);
 }
 
@@ -72,7 +72,13 @@ async function main() {
   process.on('SIGINT', () => stop('SIGINT'));
 }
 
+const explain = (error: unknown) => {
+  if (error instanceof ConfigError) return error.message;
+  if (!(error instanceof DriverError)) return String((error as Error).stack);
+  const hint = error.kind === 'auth' ? ' Run "npm run drive:authorize" to connect the Drive again.' : '';
+  return `The storage could not be opened. ${error.message}.${hint}`;
+};
 main().catch((error: unknown) => {
-  process.stderr.write(`${error instanceof ConfigError ? error.message : String((error as Error).stack)}\n`);
+  process.stderr.write(`${explain(error)}\n`);
   process.exit(1);
 });
