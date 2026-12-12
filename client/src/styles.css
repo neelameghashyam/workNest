@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import './rich-text.css' layer(components);
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -47,8 +48,8 @@
   --ink: #e7ebea;
   --ink-2: #a9b3b2;
   --ink-3: #8a9594;
-  --accent: #2c8d94;
-  --accent-hover: #37a0a7;
+  --accent: #237a80;
+  --accent-hover: #2c8d94;
   --accent-soft: #16302f;
   --accent-ink: #69c3c8;
   --on-accent: #ffffff;

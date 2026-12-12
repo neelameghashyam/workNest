@@ -11,3 +11,5 @@
 | Projects, issues, comments, time entries, attachments, activity, notifications (API) | Done                                            |
 | Sprints, burndown, velocity, dashboards, calendar, reports, CSV, search (API)        | Done                                            |
 | Backups, restore, daily schedule, due date reminders, storage status (API)           | Done                                            |
+| Design system, app shell, themes, sign-in, setup, invitations and team screens       | Done                                            |
+| Rich text editor and renderer                                                        | Done                                            |

@@ -7,6 +7,11 @@ import { Button } from './button';
 const overlay =
   'fixed inset-0 z-50 bg-black/35 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 dark:bg-black/60';
 
+/** Escape inside the text editor closes its own menus; it must never throw away what was typed. */
+const keepEditorOpen = (event: KeyboardEvent) => {
+  if (event.target instanceof Element && event.target.closest('[data-editor]')) event.preventDefault();
+};
+
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
@@ -21,6 +26,7 @@ export function DialogContent({ title, description, className, children, ...prop
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={overlay} />
       <DialogPrimitive.Content
+        onEscapeKeyDown={keepEditorOpen}
         {...(description ? {} : { 'aria-describedby': undefined })}
         className={cn(
           'fixed top-[8vh] left-1/2 z-50 flex max-h-[84vh] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 flex-col rounded-md border border-line bg-raised shadow-pop outline-none',
@@ -69,6 +75,7 @@ export function SheetContent({ title, side = 'right', className, children, ...pr
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={overlay} />
       <DialogPrimitive.Content
+        onEscapeKeyDown={keepEditorOpen}
         aria-describedby={undefined}
         className={cn(
           'fixed inset-y-0 z-50 flex w-full flex-col bg-surface shadow-pop duration-200 outline-none',
