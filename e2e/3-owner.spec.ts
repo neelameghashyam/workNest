@@ -1,0 +1,50 @@
+import { expect, OWNER, saved, signIn, test, WORKSPACE } from './helpers';
+
+test('a backup brings back what was changed since', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/backups');
+  await page.getByRole('button', { name: 'Back up now' }).click();
+  await expect(page.getByText('Backup created', { exact: true })).toBeVisible();
+
+  await page.goto('/issues/CP-001');
+  const title = page.getByRole('textbox', { name: 'Title' });
+  await title.fill('Changed by mistake');
+  await title.press('Enter');
+  await saved(page);
+
+  await page.goto('/backups');
+  await page.getByRole('button', { name: 'Restore…' }).first().click();
+  const confirm = page.getByRole('button', { name: 'Replace current data' });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel(/to confirm/).fill(WORKSPACE);
+  await confirm.click();
+  await expect(page.getByText(/^Backup restored/)).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Before a restore' })).toBeVisible();
+  await page.goto('/issues/CP-001');
+  await expect(title).toHaveValue('Download an invoice as PDF');
+});
+
+test('a file that is not a backup is refused', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/backups');
+  const rows = page.getByRole('button', { name: 'Restore…' });
+  await expect(rows.first()).toBeVisible();
+  const before = await rows.count();
+  await page.getByLabel('Backup file').setInputFiles({
+    name: 'notes.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"hello":"world"}'),
+  });
+  await expect(page.getByText(/not a Worknest backup/)).toBeVisible();
+  expect(await rows.count()).toBe(before);
+});
+
+test('settings reach every screen', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/settings?section=workflow');
+  await page.getByLabel('Name of In review').fill('Code review');
+  await page.getByRole('button', { name: 'Save' }).first().click();
+  await expect(page.getByText('Settings saved', { exact: true })).toBeVisible();
+  await page.goto('/boards?project=CP');
+  await expect(page.getByText('Code review').first()).toBeVisible();
+});

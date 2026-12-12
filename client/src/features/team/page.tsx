@@ -215,7 +215,7 @@ export function Component() {
         ) : !members.data ? (
           <SkeletonRows rows={4} />
         ) : (
-          <Table>
+          <Table className="min-w-160">
             <thead>
               <tr>
                 <Th>Member</Th>
@@ -288,7 +288,7 @@ export function Component() {
       </Panel>
       {isOwner && Boolean(invitations.data?.length) && (
         <Panel title="Invitations">
-          <Table>
+          <Table className="min-w-160">
             <thead>
               <tr>
                 <Th>Email</Th>

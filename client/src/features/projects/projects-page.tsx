@@ -65,7 +65,7 @@ export function Component() {
             A project holds its own issues, board, backlog and sprints.
           </EmptyState>
         ) : (
-          <Table>
+          <Table className="min-w-170">
             <thead>
               <tr>
                 <Th>Project</Th>

@@ -136,7 +136,11 @@ export function DatePicker({
         <span className={cn('tnum truncate', !value && 'text-ink-3')}>{shown}</span>
         {variant === 'field' && <Calendar aria-hidden className="size-4 shrink-0 text-ink-3" />}
       </PopoverTrigger>
-      <PopoverContent className="w-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent
+        aria-label={label ?? 'Choose a date'}
+        className="w-auto"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         <MonthGrid value={value} min={min} onPick={pick} />
         {value && !required && (
           <div className="mt-2 border-t border-line pt-2">

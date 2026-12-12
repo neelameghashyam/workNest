@@ -111,7 +111,7 @@ function Week({
                 <PopoverTrigger className="mt-0.5 rounded-sm px-1.5 text-xs text-ink-2 hover:bg-sunken hover:text-ink">
                   {own.length - shown.length} more
                 </PopoverTrigger>
-                <PopoverContent className="w-64">
+                <PopoverContent aria-label={longDay(day)} className="w-64">
                   <p className="mb-2 text-sm font-medium">{longDay(day)}</p>
                   <ul className="flex flex-col gap-0.5">
                     {own.map((item) => (

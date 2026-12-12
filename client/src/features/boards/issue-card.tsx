@@ -31,7 +31,7 @@ export function CardFace({ issue, className }: { issue: IssueSummary; className?
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
         <span className="flex items-center gap-1.5 font-mono">
           <TypeIcon type={issue.type} className="size-3.5" label /> {issue.key}
         </span>

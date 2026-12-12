@@ -1,6 +1,6 @@
 import { daysBetween, formatDuration } from '@worknest/shared';
 import { useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Page } from '@/app/page';
 import { BarList } from '@/components/charts/bar-list';
 import { useToday } from '@/components/common/due-date';
@@ -243,6 +243,7 @@ function TeamWork() {
 /** What a new workspace shows until there is something to summarise. */
 function FirstProject() {
   const [creating, setCreating] = useState(false);
+  const navigate = useNavigate();
   return (
     <Panel>
       <EmptyState
@@ -256,7 +257,12 @@ function FirstProject() {
         A project holds the issues, board and sprints for one piece of work. Once it exists, this page shows
         what you and your team have on the table.
       </EmptyState>
-      {creating && <ProjectDialog onClose={() => setCreating(false)} />}
+      {creating && (
+        <ProjectDialog
+          onClose={() => setCreating(false)}
+          onSaved={(project) => void navigate(`/projects/${project.key}`)}
+        />
+      )}
     </Panel>
   );
 }

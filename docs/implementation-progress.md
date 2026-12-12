@@ -18,3 +18,4 @@
 | Dashboards, calendar, time tracking and reports with CSV export                      | Done                                            |
 | Notifications, activity, settings, storage status and backup screens                 | Done                                            |
 | Google Drive driver, tested against a simulated Drive API                            | Done, needs credentials to go live              |
+| End-to-end tests, accessibility checks and phone layouts                             | Done                                            |

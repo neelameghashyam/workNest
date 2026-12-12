@@ -48,7 +48,7 @@ function RowFace({
       {handle ?? <span className="w-4" />}
       {checkbox ?? <span className="w-4" />}
       <TypeIcon type={issue.type} label />
-      <span className="w-18 shrink-0 font-mono text-xs text-ink-3">{issue.key}</span>
+      <span className="hidden w-18 shrink-0 sm:inline font-mono text-xs text-ink-3">{issue.key}</span>
       <IssueLink
         issueKey={issue.key}
         draggable={false}

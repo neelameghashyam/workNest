@@ -26,8 +26,8 @@ import { useStoredState } from '@/lib/use-stored-state';
 import { isOpen, useProject } from './api';
 import { ProjectActions, ProjectStatusBadge } from './project-parts';
 
-const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div>
+const Fact = ({ label, className, children }: { label: string; className?: string; children: ReactNode }) => (
+  <div className={className}>
     <dt className="text-xs text-ink-3">{label}</dt>
     <dd className="mt-0.5 text-sm">{children}</dd>
   </div>
@@ -140,28 +140,24 @@ export function Component() {
             </Panel>
             <Panel title="Details" bodyClassName="p-4">
               <dl className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <Fact label="Lead">
-                    <span className="flex items-center gap-2">
-                      <MemberAvatar id={project.leadId} tip={false} /> <MemberName id={project.leadId} />
-                    </span>
-                  </Fact>
-                </div>
+                <Fact label="Lead" className="col-span-2">
+                  <span className="flex items-center gap-2">
+                    <MemberAvatar id={project.leadId} tip={false} /> <MemberName id={project.leadId} />
+                  </span>
+                </Fact>
                 <Fact label="Starts">{formatDay(project.startDate) || 'Not set'}</Fact>
                 <Fact label="Ends">{formatDay(project.endDate) || 'Not set'}</Fact>
-                <div className="col-span-2">
-                  <Fact label="Components">
-                    {project.components.length ? (
-                      <span className="flex flex-wrap gap-1">
-                        {project.components.map((c) => (
-                          <Badge key={c}>{c}</Badge>
-                        ))}
-                      </span>
-                    ) : (
-                      'None'
-                    )}
-                  </Fact>
-                </div>
+                <Fact label="Components" className="col-span-2">
+                  {project.components.length ? (
+                    <span className="flex flex-wrap gap-1">
+                      {project.components.map((c) => (
+                        <Badge key={c}>{c}</Badge>
+                      ))}
+                    </span>
+                  ) : (
+                    'None'
+                  )}
+                </Fact>
               </dl>
             </Panel>
           </div>

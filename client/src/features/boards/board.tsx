@@ -153,7 +153,7 @@ export function Board({
   return (
     <DndContext {...dnd.context} accessibility={{ announcements: announcements(dnd.issues, listName) }}>
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="w-max min-w-full pb-4">
+        <div className="pb-4" style={{ minWidth: `${statuses.length * 14.75}rem` }}>
           <div className="sticky top-0 z-10 grid gap-3 bg-canvas pb-2" style={columns}>
             {statuses.map((status) => {
               const count = lanes.reduce(

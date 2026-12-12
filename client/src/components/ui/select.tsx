@@ -116,7 +116,10 @@ export function Select<T extends string>({
         </span>
         {variant !== 'plain' && <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-3" />}
       </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-52 p-0">
+      <PopoverContent
+        aria-label={props['aria-label'] ?? 'Options'}
+        className="w-(--radix-popover-trigger-width) min-w-52 p-0"
+      >
         <OptionList
           options={options}
           searchable={worthSearching(options, searchable)}
@@ -168,6 +171,7 @@ export function MultiSelect<T extends string>({
         type="button"
         role="combobox"
         data-active={variant === 'filter' && chosen.length > 0}
+        aria-label={label && (summary ? `${label}: ${summary}` : label)}
         className={cn(triggers[variant], className)}
         {...props}
       >
@@ -176,7 +180,7 @@ export function MultiSelect<T extends string>({
         </span>
         {variant !== 'plain' && <ChevronDown aria-hidden className="size-3.5 shrink-0 opacity-60" />}
       </PopoverTrigger>
-      <PopoverContent className="w-60 p-0">
+      <PopoverContent aria-label={label ?? props['aria-label'] ?? 'Options'} className="w-60 p-0">
         <OptionList
           options={options}
           searchable={worthSearching(options, searchable)}

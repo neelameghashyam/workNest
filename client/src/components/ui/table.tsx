@@ -2,7 +2,8 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 export const Table = ({ className, ...props }: ComponentProps<'table'>) => (
-  <div className="overflow-x-auto">
+  // Positioned, so that hidden texts inside cells scroll along instead of widening the page.
+  <div className="relative overflow-x-auto">
     <table
       className={cn(
         'w-full border-collapse text-sm [&_:is(td,th):first-child]:pl-4 [&_:is(td,th):last-child]:pr-4',

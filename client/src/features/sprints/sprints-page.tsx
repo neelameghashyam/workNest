@@ -51,7 +51,7 @@ export function Component() {
             A sprint is a fixed period, often two weeks, in which the team finishes a chosen set of issues.
           </EmptyState>
         ) : (
-          <Table>
+          <Table className="min-w-190">
             <thead>
               <tr>
                 <Th>Sprint</Th>

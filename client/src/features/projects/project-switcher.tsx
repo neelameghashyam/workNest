@@ -44,15 +44,16 @@ export function ProjectSwitcher({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Current project: ${project?.name ?? 'none'}`}
         className={cn(
           'mx-2 flex h-9 items-center gap-2 rounded-md border border-line-strong bg-surface px-2 text-left text-sm hover:bg-sunken',
           collapsed && 'justify-center px-0',
         )}
       >
+        <span className="sr-only">Current project:</span>
         <span className="rounded-sm bg-sunken px-1 font-mono text-2xs leading-5 text-ink-2">
           {(project?.key ?? '–').slice(0, collapsed ? 3 : 10)}
         </span>
+        {collapsed && <span className="sr-only">{project?.name}</span>}
         {!collapsed && (
           <>
             <span className="min-w-0 flex-1 truncate">{project?.name ?? 'No project yet'}</span>

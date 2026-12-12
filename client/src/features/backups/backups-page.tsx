@@ -75,7 +75,7 @@ export function Component() {
             you can download and restore. Attached files stay in storage and are not part of it.
           </EmptyState>
         ) : (
-          <Table>
+          <Table className="min-w-140">
             <thead>
               <tr>
                 <Th>Created</Th>
