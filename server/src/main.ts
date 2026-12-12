@@ -10,6 +10,7 @@ import type { StorageDriver } from './integrations/storage/types';
 import { newToken } from './lib/crypto';
 import { createLogger } from './lib/logger';
 import { GoogleIdentityProvider } from './modules/auth/identity';
+import { startScheduler } from './scheduler';
 
 config({ path: path.resolve(import.meta.dirname, '../../.env'), quiet: true });
 
@@ -53,11 +54,14 @@ async function main() {
   });
   server.requestTimeout = 60_000;
 
+  const stopScheduler = startScheduler(ctx);
+
   let stopping = false;
   const stop = (signal: string) => {
     if (stopping) return;
     stopping = true;
     logger.info({ signal }, 'shutting down');
+    stopScheduler();
     setTimeout(() => process.exit(1), 25_000).unref();
     server.close(() => {
       void storage.stop().then(() => process.exit(0));

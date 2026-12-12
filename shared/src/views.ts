@@ -266,7 +266,10 @@ export interface BackupListItem {
 }
 export interface RestorePreview {
   valid: boolean;
+  /** Reasons the backup cannot be restored. */
   problems: string[];
+  /** Things to know before restoring. */
+  warnings: string[];
   meta: BackupMeta | null;
   changes: { collection: string; added: number; changed: number; removed: number; unchanged: number }[];
 }

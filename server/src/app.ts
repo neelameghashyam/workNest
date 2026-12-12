@@ -17,6 +17,7 @@ import {
 import { activityRouter } from './modules/activity/activity.routes';
 import { attachmentsRouter } from './modules/attachments/attachments.routes';
 import { authRouter } from './modules/auth/auth.routes';
+import { backupsRouter, storageRouter } from './modules/backups/backups.routes';
 import { commentsRouter, issuesRouter, worklogsRouter } from './modules/issues/issues.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
@@ -87,6 +88,8 @@ export function createApp(ctx: AppContext, options: { clientDir?: string } = {})
   api.use('/calendar', calendarRouter(ctx));
   api.use('/reports', reportsRouter(ctx));
   api.use('/search', searchRouter(ctx));
+  api.use('/storage', storageRouter(ctx));
+  api.use('/backups', backupsRouter(ctx));
   api.use(unknownEndpoint);
   app.use(API_PREFIX, api);
 

@@ -10,3 +10,4 @@
 | Team, invitations, roles, four-user limit, settings (API)                            | Done                                            |
 | Projects, issues, comments, time entries, attachments, activity, notifications (API) | Done                                            |
 | Sprints, burndown, velocity, dashboards, calendar, reports, CSV, search (API)        | Done                                            |
+| Backups, restore, daily schedule, due date reminders, storage status (API)           | Done                                            |
