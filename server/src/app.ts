@@ -14,8 +14,20 @@ import {
   requireTrustedOrigin,
   securityHeaders,
 } from './middleware/security';
+import { activityRouter } from './modules/activity/activity.routes';
+import { attachmentsRouter } from './modules/attachments/attachments.routes';
 import { authRouter } from './modules/auth/auth.routes';
+import { commentsRouter, issuesRouter, worklogsRouter } from './modules/issues/issues.routes';
+import { notificationsRouter } from './modules/notifications/notifications.routes';
+import { projectsRouter } from './modules/projects/projects.routes';
+import {
+  calendarRouter,
+  dashboardRouter,
+  reportsRouter,
+  searchRouter,
+} from './modules/reports/reports.routes';
 import { settingsRouter } from './modules/settings/settings.routes';
+import { sprintsRouter } from './modules/sprints/sprints.routes';
 import { teamRouter } from './modules/team/team.routes';
 
 export function createApp(ctx: AppContext, options: { clientDir?: string } = {}): Express {
@@ -63,6 +75,18 @@ export function createApp(ctx: AppContext, options: { clientDir?: string } = {})
   // Everything below needs a signed-in member.
   api.use(requireMember);
   api.use('/settings', settingsRouter(ctx));
+  api.use('/projects', projectsRouter(ctx));
+  api.use('/issues', issuesRouter(ctx));
+  api.use('/sprints', sprintsRouter(ctx));
+  api.use('/comments', commentsRouter(ctx));
+  api.use('/worklogs', worklogsRouter(ctx));
+  api.use('/attachments', attachmentsRouter(ctx));
+  api.use('/activity', activityRouter(ctx));
+  api.use('/notifications', notificationsRouter(ctx));
+  api.use('/dashboard', dashboardRouter(ctx));
+  api.use('/calendar', calendarRouter(ctx));
+  api.use('/reports', reportsRouter(ctx));
+  api.use('/search', searchRouter(ctx));
   api.use(unknownEndpoint);
   app.use(API_PREFIX, api);
 
