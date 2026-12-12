@@ -90,8 +90,14 @@ export function Select<T extends string>({
   searchable,
   variant = 'field',
   className,
+  prefix,
   ...props
-}: BaseProps<T> & { value: T | null; onChange: (value: T) => void }) {
+}: BaseProps<T> & {
+  value: T | null;
+  onChange: (value: T) => void;
+  /** Shown before the value, such as "Group by". */
+  prefix?: string;
+}) {
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   return (
@@ -104,6 +110,7 @@ export function Select<T extends string>({
         {...props}
       >
         <span className="flex min-w-0 items-center gap-2">
+          {prefix && <span>{prefix}</span>}
           {current?.icon}
           <span className={cn('truncate', !current && 'text-ink-3')}>{current?.label ?? placeholder}</span>
         </span>

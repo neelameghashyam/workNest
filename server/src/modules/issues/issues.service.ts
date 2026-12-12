@@ -23,7 +23,7 @@ import { badRequest, conflict, forbidden, notFound, versionConflict } from '../.
 import { recordActivity } from '../activity/activity.service';
 import { issueLink, notify } from '../notifications/notifications.service';
 import { requireActiveMember, requireOpenProject } from '../projects/projects.service';
-import { getConfig } from '../settings/settings.service';
+import { getConfig, rememberLabels } from '../settings/settings.service';
 import { findIssue } from './issues.queries';
 
 const RANK_STEP = 1024;
@@ -167,6 +167,7 @@ export function createIssue(
     tx.put('projects', { ...project, issueCounter: number });
     tx.put('issues', issue);
     changeSprint(tx, issue.id, null, issue.sprintId);
+    rememberLabels(tx, issue.labels);
 
     for (const id of input.attachmentIds ?? []) {
       const attachment = tx.get('attachments', id);
@@ -245,6 +246,7 @@ export function applyIssueChange(
   next.updatedAt = tx.now;
   tx.put('issues', next);
   changeSprint(tx, next.id, current.sprintId, next.sprintId);
+  if (patch.labels) rememberLabels(tx, next.labels);
 
   const only = changes.length === 1;
   recordActivity(tx, {

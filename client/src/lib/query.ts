@@ -8,6 +8,9 @@ declare module '@tanstack/react-query' {
   }
 }
 
+/** The change was accepted and will be completed by the server. It must not be sent again. */
+export const isDeferred = (error: unknown) => error instanceof ApiError && error.code === 'WRITE_DEFERRED';
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -18,10 +21,9 @@ export const queryClient = new QueryClient({
   },
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
-      if (mutation.meta?.silent) return;
       // A deferred write finishes on its own, so it is a warning rather than a failure.
-      if (error instanceof ApiError && error.code === 'WRITE_DEFERRED') toast.warning(error.message);
-      else toast.error(errorMessage(error));
+      if (isDeferred(error)) toast.warning(errorMessage(error));
+      else if (!mutation.meta?.silent) toast.error(errorMessage(error));
     },
   }),
 });
@@ -43,3 +45,6 @@ const WORK_KEYS = [
 ];
 export const refreshWork = () =>
   queryClient.invalidateQueries({ predicate: (q) => WORK_KEYS.includes(String(q.queryKey[0])) });
+
+/** Picks up the work of teammates. Pauses while own changes are being saved, so they never flicker. */
+export const poll = () => (queryClient.isMutating() ? false : 30_000);

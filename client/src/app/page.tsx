@@ -14,8 +14,8 @@ interface PageProps {
   heading?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
-  /** `full` is for boards and calendars, which use all the room there is. */
-  width?: 'normal' | 'full';
+  /** `full` is for boards and calendars, which use all the room there is. `bare` leaves everything to the page. */
+  width?: 'normal' | 'full' | 'bare';
   children: ReactNode;
 }
 
@@ -34,6 +34,7 @@ export function Page({
     document.title = `${title} · Worknest`;
     setCrumbs(JSON.parse(trail) as Crumb[]);
   }, [title, trail, setCrumbs]);
+  if (width === 'bare') return children;
   return (
     <div
       className={cn(

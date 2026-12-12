@@ -1,4 +1,4 @@
-import { LogOut, Menu as MenuIcon, Monitor, Moon, PanelLeft, Sun } from 'lucide-react';
+import { LogOut, Menu as MenuIcon, Monitor, Moon, PanelLeft, Plus, Search, Sun } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router';
 import { Logo } from '@/components/common/logo';
@@ -24,11 +24,16 @@ import {
   useSession,
   useSessionQuery,
 } from '@/features/auth/session';
+import { CreateIssueProvider, useOpenCreateIssue } from '@/features/issues/create-issue';
+import { IssueDrawer } from '@/features/issues/issue-drawer';
+import { ProjectSwitcher } from '@/features/projects/project-switcher';
+import { SearchPalette } from '@/features/search/search-palette';
 import { setTheme, useTheme, type Theme } from '@/lib/theme';
 import { useStoredState } from '@/lib/use-stored-state';
 import { cn } from '@/lib/utils';
 import { NAV } from './nav';
 import { CrumbsContext, type Crumb } from './page';
+import { SaveStatus } from './save-status';
 
 function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { workspace, isOwner } = useSession();
@@ -43,7 +48,8 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
         {!collapsed && <span className="truncate font-semibold">{workspace.name}</span>}
         {collapsed && <span className="sr-only">{workspace.name}</span>}
       </Link>
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-2 pb-4">
+      <ProjectSwitcher collapsed={collapsed} onNavigate={onNavigate} />
+      <nav aria-label="Main" className="mt-2 flex-1 overflow-y-auto px-2 pb-4">
         {NAV.map((group) => (
           <div key={group.label} className="mt-3 first:mt-1">
             {collapsed ? (
@@ -154,10 +160,45 @@ function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
   );
 }
 
+const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+/** C creates an issue, / and Ctrl+K open search. They stay quiet while someone is typing or a dialog is open. */
+function useShortcuts(openSearch: () => void, createIssue: () => void) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const command = event.ctrlKey || event.metaKey;
+      if (command && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        openSearch();
+        return;
+      }
+      const target = event.target as HTMLElement;
+      if (
+        command ||
+        event.altKey ||
+        target.closest('input, textarea, select, [contenteditable=true], [role=dialog], [role=menu]')
+      )
+        return;
+      if (event.key === '/') openSearch();
+      else if (event.key.toLowerCase() === 'c') createIssue();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openSearch, createIssue]);
+}
+
 function Frame() {
   const [collapsed, setCollapsed] = useStoredState('sidebar-collapsed', false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [crumbs, setCrumbs] = useState<Crumb[]>([]);
+  const [searching, setSearching] = useState(false);
+  const createIssue = useOpenCreateIssue();
+  useShortcuts(
+    useCallback(() => setSearching(true), []),
+    createIssue,
+  );
   const updateCrumbs = useCallback((next: Crumb[]) => setCrumbs(next), []);
   return (
     <CrumbsContext value={updateCrumbs}>
@@ -202,6 +243,29 @@ function Frame() {
               <PanelLeft />
             </Button>
             <Breadcrumbs crumbs={crumbs} />
+            <SaveStatus />
+            <button
+              type="button"
+              onClick={() => setSearching(true)}
+              className="hidden h-8 w-56 items-center gap-2 rounded-md border border-line-strong bg-surface px-2.5 text-sm text-ink-3 hover:bg-sunken md:flex"
+            >
+              <Search className="size-4" aria-hidden /> Search
+              <kbd className="ml-auto font-mono text-2xs">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+            </button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              aria-label="Search"
+              onClick={() => setSearching(true)}
+            >
+              <Search />
+            </Button>
+            <Tip content="New issue (C)">
+              <Button variant="primary" aria-label="New issue" onClick={() => createIssue()}>
+                <Plus /> <span className="hidden sm:inline">New issue</span>
+              </Button>
+            </Tip>
             <UserMenu />
           </header>
           <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
@@ -209,6 +273,8 @@ function Frame() {
           </main>
         </div>
       </div>
+      <IssueDrawer />
+      <SearchPalette open={searching} onOpenChange={setSearching} />
     </CrumbsContext>
   );
 }
@@ -254,7 +320,9 @@ export function AppShell() {
   if (!session.data) return <Loading />;
   return (
     <SessionProvider session={session.data}>
-      <Frame />
+      <CreateIssueProvider>
+        <Frame />
+      </CreateIssueProvider>
     </SessionProvider>
   );
 }

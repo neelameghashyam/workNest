@@ -6,7 +6,7 @@ import {
   type Workspace,
 } from '@worknest/shared';
 import type { AppContext } from '../../context';
-import type { ReadStore } from '../../integrations/storage/transaction';
+import type { ReadStore, Transaction } from '../../integrations/storage/transaction';
 import { AppError, badRequest } from '../../lib/errors';
 import { recordActivity } from '../activity/activity.service';
 
@@ -38,6 +38,15 @@ function merge<T extends object>(current: T, patch: Patch<T>) {
     .filter((k) => JSON.stringify(next[k]) !== JSON.stringify(current[k]))
     .map((k) => ({ field: k, from: describe(current[k]), to: describe(next[k]) }));
   return { next, changes };
+}
+
+const MAX_LABELS = 100;
+/** Labels typed on an issue join the workspace list, so they can be picked and filtered everywhere. */
+export function rememberLabels(tx: Transaction, labels: readonly string[]): void {
+  const config = getConfig(tx);
+  const added = labels.filter((l) => !config.labels.includes(l));
+  if (added.length && config.labels.length + added.length <= MAX_LABELS)
+    tx.putSystem('app-config', { ...config, labels: [...config.labels, ...added].sort() });
 }
 
 export function updateWorkspace(

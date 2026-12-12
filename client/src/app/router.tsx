@@ -16,6 +16,10 @@ export const router = createBrowserRouter([
         errorElement: <RouteError />,
         children: [
           { index: true, element: <Navigate to="/team" replace /> },
+          { path: 'projects', lazy: () => import('@/features/projects/projects-page') },
+          { path: 'projects/:key', lazy: () => import('@/features/projects/project-page') },
+          { path: 'my-issues', lazy: () => import('@/features/issues/my-issues-page') },
+          { path: 'issues/:key', lazy: () => import('@/features/issues/issue-page') },
           { path: 'team', lazy: () => import('@/features/team/page') },
           { path: '*', element: <NotFound /> },
         ],

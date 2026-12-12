@@ -13,3 +13,4 @@
 | Backups, restore, daily schedule, due date reminders, storage status (API)           | Done                                            |
 | Design system, app shell, themes, sign-in, setup, invitations and team screens       | Done                                            |
 | Rich text editor and renderer                                                        | Done                                            |
+| Projects, issue lists with filters, issue view, quick create, global search          | Done                                            |

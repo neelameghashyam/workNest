@@ -116,6 +116,8 @@ describe('projects and issues', () => {
     };
     const res = await owner.put(`/issues/${issue.key}`, patch);
     expect(res.body).toMatchObject({ version: 2, labels: ['ui'], priority: 'HIGH' });
+    const { config } = (await owner.get('/settings')).body as { config: { labels: string[] } };
+    expect(config.labels).toEqual(['ui']);
     const [event] = (await owner.get(`/issues/${issue.key}/activity`)).body as { changes: object[] }[];
     expect(event!.changes).toEqual(
       expect.arrayContaining([

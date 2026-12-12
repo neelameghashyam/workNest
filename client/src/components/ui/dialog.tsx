@@ -19,9 +19,11 @@ export const DialogClose = DialogPrimitive.Close;
 interface ContentProps extends Omit<ComponentProps<typeof DialogPrimitive.Content>, 'title'> {
   title: ReactNode;
   description?: ReactNode;
+  /** Keeps the title for assistive technology only and leaves out the close button. */
+  bare?: boolean;
 }
 
-export function DialogContent({ title, description, className, children, ...props }: ContentProps) {
+export function DialogContent({ title, description, bare, className, children, ...props }: ContentProps) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={overlay} />
@@ -35,9 +37,10 @@ export function DialogContent({ title, description, className, children, ...prop
         )}
         {...props}
       >
-        <div className="flex items-start gap-3 border-b border-line px-5 py-3.5">
+        {bare && <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>}
+        <div className={cn('flex items-start gap-3 border-b border-line px-5 py-3.5', bare && 'hidden')}>
           <div className="min-w-0 flex-1">
-            <DialogPrimitive.Title className="text-lg">{title}</DialogPrimitive.Title>
+            {!bare && <DialogPrimitive.Title className="text-lg">{title}</DialogPrimitive.Title>}
             {description && (
               <DialogPrimitive.Description className="mt-0.5 text-sm text-ink-2">
                 {description}
