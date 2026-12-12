@@ -26,8 +26,10 @@ import {
 } from '@/features/auth/session';
 import { CreateIssueProvider, useOpenCreateIssue } from '@/features/issues/create-issue';
 import { IssueDrawer } from '@/features/issues/issue-drawer';
+import { NotificationBell } from '@/features/notifications/notification-bell';
 import { ProjectSwitcher } from '@/features/projects/project-switcher';
 import { SearchPalette } from '@/features/search/search-palette';
+import { StorageAlert } from '@/features/storage/storage-alert';
 import { setTheme, useTheme, type Theme } from '@/lib/theme';
 import { useStoredState } from '@/lib/use-stored-state';
 import { cn } from '@/lib/utils';
@@ -190,6 +192,7 @@ function useShortcuts(openSearch: () => void, createIssue: () => void) {
 }
 
 function Frame() {
+  const { isOwner } = useSession();
   const [collapsed, setCollapsed] = useStoredState('sidebar-collapsed', false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [crumbs, setCrumbs] = useState<Crumb[]>([]);
@@ -266,8 +269,10 @@ function Frame() {
                 <Plus /> <span className="hidden sm:inline">New issue</span>
               </Button>
             </Tip>
+            <NotificationBell />
             <UserMenu />
           </header>
+          {isOwner && <StorageAlert />}
           <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
             <Outlet />
           </main>

@@ -26,9 +26,26 @@ const FIELDS: Record<string, string> = {
   description: 'Description',
   acceptanceCriteria: 'Acceptance criteria',
   goal: 'Goal',
+  timezone: 'Time zone',
+  weekStartsOn: 'First day of the week',
+  weeklyCapacityMinutes: 'Weekly capacity',
+  statusLabels: 'Status names',
+  wipLimits: 'Board limits',
+  transitions: 'Allowed moves',
+  enabledTypes: 'Issue types in use',
+  typeLabels: 'Issue type names',
+  priorityLabels: 'Priority names',
+  invitationTtlHours: 'Hours an invitation works',
+  dueReminderDays: 'Reminder days',
+  membersManageSprints: 'Members manage sprints',
+  dailyBackups: 'Daily backups',
 };
 const show = (value: string | null) =>
   value === null ? 'none' : /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDay(value) : value;
+
+/** Lists and maps are stored as JSON, which says nothing to a reader. */
+const readable = ({ from, to }: ActivityEvent['changes'][number]) =>
+  (from !== null || to !== null) && ![from, to].some((v) => v !== null && /^[[{]/.test(v));
 
 function Changes({ event }: { event: ActivityEvent }) {
   if (!event.changes.length) return null;
@@ -37,7 +54,7 @@ function Changes({ event }: { event: ActivityEvent }) {
       {event.changes.map((change) => (
         <li key={change.field}>
           {FIELDS[change.field] ?? change.field}
-          {change.from === null && change.to === null ? (
+          {!readable(change) ? (
             ' edited'
           ) : (
             <>

@@ -1,6 +1,7 @@
 import {
   canManageSprints,
   canTransition,
+  shortDate,
   type BurndownReport,
   type FieldChange,
   type Issue,
@@ -187,7 +188,7 @@ export function startSprint(
     notify(tx, everyone(tx), {
       type: 'SPRINT_STARTED',
       title: `${sprint.name} started`,
-      detail: `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}, ends ${dates.endDate}`,
+      detail: `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}, ends ${shortDate(dates.endDate)}`,
       link: `/sprints/${sprint.id}`,
       actorId: actor.id,
     });

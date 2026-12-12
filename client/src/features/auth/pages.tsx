@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/select';
 import { Notice, SkeletonRows } from '@/components/ui/surface';
 import { api, errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { ownZone, timeZones } from '@/lib/time-zones';
 import { enterWorkspace, useAuthStatus } from './session';
 import { SignInOptions } from './sign-in';
 
@@ -76,14 +77,6 @@ export function LoginPage() {
     </Entrance>
   );
 }
-
-const ownZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-export const timeZones = [...new Set([ownZone, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map(
-  (zone) => ({
-    value: zone,
-    label: zone.replaceAll('_', ' '),
-  }),
-);
 
 export function SetupPage() {
   const navigate = useNavigate();

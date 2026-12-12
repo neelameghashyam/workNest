@@ -16,3 +16,4 @@
 | Projects, issue lists with filters, issue view, quick create, global search          | Done                                            |
 | Kanban board, backlog planning, sprints, burndown and velocity                       | Done                                            |
 | Dashboards, calendar, time tracking and reports with CSV export                      | Done                                            |
+| Notifications, activity, settings, storage status and backup screens                 | Done                                            |

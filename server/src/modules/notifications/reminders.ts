@@ -1,4 +1,4 @@
-import { addDays } from '@worknest/shared';
+import { addDays, shortDate } from '@worknest/shared';
 import type { AppContext } from '../../context';
 import { getConfig, workspaceToday } from '../settings/settings.service';
 import { issueLink, notify } from './notifications.service';
@@ -26,7 +26,7 @@ export function sendDueReminders(ctx: AppContext): Promise<number> {
         type: overdue ? 'OVERDUE' : 'DUE_SOON',
         title: overdue
           ? `${issue.key} is overdue`
-          : `${issue.key} is due ${dueDate === today ? 'today' : `on ${dueDate}`}`,
+          : `${issue.key} is due ${dueDate === today ? 'today' : dueDate === addDays(today, 1) ? 'tomorrow' : `on ${shortDate(dueDate)}`}`,
         detail: issue.title,
         link: issueLink(issue),
         issueId: issue.id,
