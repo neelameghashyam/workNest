@@ -39,8 +39,7 @@ export function sprintsRouter(ctx: AppContext): Router {
     res.status(201).json(toSprintView(ctx.storage, sprint));
   });
   router.post('/plan', write, async (req, res) => {
-    const { issueIds, sprintId } = parse(planIssuesSchema, req.body);
-    const issues = await planIssues(ctx, currentMember(req), issueIds, sprintId);
+    const issues = await planIssues(ctx, currentMember(req), parse(planIssuesSchema, req.body));
     res.json(issues.map((issue) => toIssueSummary(ctx, issue)));
   });
   router.get('/:id', (req, res) => {

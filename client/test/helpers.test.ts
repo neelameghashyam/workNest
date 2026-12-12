@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { suggestKey } from '@/features/projects/project-dialog';
+import { nextSprintName } from '@/features/sprints/sprint-dialogs';
 import { toQuery } from '@/lib/api';
 import { formatBytes, formatDue, timeAgo } from '@/lib/format';
 
@@ -44,5 +45,13 @@ describe('query strings', () => {
     expect(
       toQuery({ status: ['TO_DO', 'DONE'], q: '', overdue: false, projectId: undefined, limit: 5 }),
     ).toBe('?status=TO_DO%2CDONE&limit=5');
+  });
+});
+
+describe('sprint names', () => {
+  it('continues the numbering that is in use', () => {
+    expect(nextSprintName([])).toBe('Sprint 1');
+    expect(nextSprintName([{ name: 'Sprint 7' }, { name: 'Hardening' }])).toBe('Sprint 8');
+    expect(nextSprintName([{ name: 'Launch' }])).toBe('Sprint 2');
   });
 });

@@ -83,7 +83,7 @@ export const updateIssueSchema = z.object({
   version: expectedVersion,
 });
 
-/** `beforeId` / `afterId` are the issues directly above and below the drop position. */
+/** `beforeId` / `afterId` are the issues shown directly above and below the drop position. */
 export const moveIssueSchema = z.object({
   status: z.enum(ISSUE_STATUSES),
   beforeId: idSchema.nullish(),
@@ -95,10 +95,12 @@ export const assignIssueSchema = z.object({
   version: expectedVersion.optional(),
 });
 export const createLinkSchema = z.object({ type: z.enum(LINK_TYPES), issueId: idSchema });
-/** Moves issues into a sprint, or to the backlog when `sprintId` is null. */
+/** Moves issues into a sprint, or to the backlog when `sprintId` is null, optionally to a certain position. */
 export const planIssuesSchema = z.object({
   issueIds: z.array(idSchema).min(1).max(200),
   sprintId: idSchema.nullable(),
+  beforeId: idSchema.nullish(),
+  afterId: idSchema.nullish(),
 });
 
 const list = z
@@ -206,6 +208,7 @@ export const searchQuerySchema = z.object({ q: z.string().trim().min(1).max(200)
 
 export type CreateIssueInput = z.input<typeof createIssueSchema>;
 export type UpdateIssueInput = z.input<typeof updateIssueSchema>;
+export type PlanIssuesInput = z.input<typeof planIssuesSchema>;
 export type MoveIssueInput = z.input<typeof moveIssueSchema>;
 export type CreateProjectInput = z.input<typeof createProjectSchema>;
 export type UpdateProjectInput = z.input<typeof updateProjectSchema>;

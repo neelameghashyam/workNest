@@ -110,6 +110,22 @@ describe('sprints, dashboards and reports', () => {
     await owner.post('/sprints/plan', { issueIds: [issue.id], sprintId: next.id }).expect(200);
   });
 
+  it('plans issues at a chosen position and starts them as to do', async () => {
+    const next = await sprint();
+    const [a, b, c, d] = [await create(), await create(), await create(), await create()];
+    const order = async () => ((await owner.get('/issues?sort=rank')).body as IssueDetail[]).map((i) => i.id);
+    await owner.post('/sprints/plan', { issueIds: [a.id, b.id], sprintId: next.id }).expect(200);
+    const plan = { issueIds: [d.id, c.id], sprintId: next.id, beforeId: a.id, afterId: b.id };
+    const placed = (await owner.post('/sprints/plan', plan).expect(200)).body as IssueDetail[];
+    expect(placed.map((i) => i.status)).toEqual(['TO_DO', 'TO_DO']);
+    expect(await order()).toEqual([a.id, d.id, c.id, b.id]);
+
+    const back = { issueIds: [b.id], sprintId: null, beforeId: null, afterId: a.id };
+    const [returned] = (await owner.post('/sprints/plan', back)).body as IssueDetail[];
+    expect(returned).toMatchObject({ status: 'BACKLOG', sprintId: null });
+    expect(await order()).toEqual([b.id, a.id, d.id, c.id]);
+  });
+
   it('honours the sprint management setting', async () => {
     await ana.post('/sprints', { projectId: project.id, name: 'Hers' }).expect(201);
     await owner.patch('/settings/config', { membersManageSprints: false }).expect(200);

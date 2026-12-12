@@ -1,5 +1,6 @@
 import {
   canManageSprints,
+  canTransition,
   type BurndownReport,
   type FieldChange,
   type Issue,
@@ -8,6 +9,7 @@ import {
   type SprintView,
   type VelocityPoint,
   type createSprintSchema,
+  type planIssuesSchema,
   type updateSprintSchema,
 } from '@worknest/shared';
 import type { z } from 'zod';
@@ -17,7 +19,7 @@ import { newId } from '../../lib/crypto';
 import { badRequest, conflict, forbidden, notFound, versionConflict } from '../../lib/errors';
 import { recordActivity } from '../activity/activity.service';
 import { findIssue } from '../issues/issues.queries';
-import { applyIssueChange } from '../issues/issues.service';
+import { applyIssueChange, placeBetween } from '../issues/issues.service';
 import { notify } from '../notifications/notifications.service';
 import { requireOpenProject } from '../projects/projects.service';
 import { getConfig, getWorkspace } from '../settings/settings.service';
@@ -282,16 +284,29 @@ export function deleteSprint(ctx: AppContext, actor: MemberRecord, id: string): 
   });
 }
 
-/** Moves several issues into a sprint or back to the backlog in one step. */
+/**
+ * Moves several issues into a sprint or back to the backlog in one step. Planned work becomes "to do", and
+ * work that was not started returns to the backlog status, unless the workflow forbids it.
+ */
 export function planIssues(
   ctx: AppContext,
   actor: MemberRecord,
-  issueIds: string[],
-  sprintId: string | null,
+  { issueIds, sprintId, beforeId, afterId }: z.output<typeof planIssuesSchema>,
 ): Promise<Issue[]> {
-  return ctx.storage.transact('plan issues', (tx) =>
-    [...new Set(issueIds)].map((id) => applyIssueChange(tx, actor, findIssue(tx, id), { sprintId })),
-  );
+  return ctx.storage.transact('plan issues', (tx) => {
+    const [from, to] = sprintId ? (['BACKLOG', 'TO_DO'] as const) : (['TO_DO', 'BACKLOG'] as const);
+    const allowed = canTransition(getConfig(tx), from, to);
+    let above = beforeId;
+    return [...new Set(issueIds)].map((id) => {
+      const issue = findIssue(tx, id);
+      const status = allowed && issue.status === from ? { status: to } : {};
+      const planned = applyIssueChange(tx, actor, issue, { sprintId, ...status });
+      const placed = placeBetween(tx, planned, above, afterId);
+      // Several issues stay together, in the order they were given.
+      if (above || afterId) above = placed.id;
+      return placed;
+    });
+  });
 }
 
 export function burndownReport(ctx: AppContext, id: string): BurndownReport {

@@ -8,6 +8,7 @@ import type {
   IssueSummary,
   LinkType,
   MoveIssueInput,
+  PlanIssuesInput,
   RichTextDoc,
   UpdateIssueInput,
 } from '@worknest/shared';
@@ -58,7 +59,8 @@ export const useIssue = (key: string) =>
 type Fields = Partial<Issue>;
 export type IssueLike = Pick<Issue, 'id' | 'key' | 'version'> & Fields;
 
-function patchCached(id: string, patch: Fields) {
+/** Shows a change in every list before the server has confirmed it. */
+export function patchCached(id: string, patch: Fields) {
   queryClient.setQueriesData<IssueSummary[]>({ queryKey: ['issues'] }, (list) =>
     list?.some((i) => i.id === id) ? list.map((i) => (i.id === id ? { ...i, ...patch } : i)) : list,
   );
@@ -206,11 +208,11 @@ export const useDeleteIssue = () =>
 export const usePlanIssues = () =>
   useMutation({
     mutationKey: ['change-issue'],
-    mutationFn: (plan: { issueIds: string[]; sprintId: string | null }) =>
+    mutationFn: ({ rank: _rank, ...plan }: PlanIssuesInput & { rank?: number }) =>
       api.post<IssueSummary[]>('/sprints/plan', plan),
-    onMutate: async ({ issueIds, sprintId }) => {
+    onMutate: async ({ issueIds, sprintId, rank }) => {
       await queryClient.cancelQueries({ queryKey: ['issues'] });
-      for (const id of issueIds) patchCached(id, { sprintId });
+      for (const id of issueIds) patchCached(id, { sprintId, ...(rank === undefined ? {} : { rank }) });
     },
     onSettled: settle,
   });

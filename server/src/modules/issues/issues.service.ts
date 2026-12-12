@@ -302,7 +302,48 @@ export function updateIssue(
   });
 }
 
-/** Changes the status and places the issue between two neighbours of the target column. */
+/**
+ * Places an issue between two others. Ranks order a whole project, so the board, where neighbours share a
+ * status, and the backlog, where they do not, always agree.
+ */
+export function placeBetween(
+  tx: Transaction,
+  moved: Issue,
+  beforeId: string | null | undefined,
+  afterId: string | null | undefined,
+): Issue {
+  const others = tx
+    .all('issues')
+    .filter((i) => i.projectId === moved.projectId && i.id !== moved.id)
+    .sort((a, b) => a.rank - b.rank);
+  const at = (id: string | null | undefined) => (id ? others.findIndex((i) => i.id === id) : -1);
+  // A neighbour may have been deleted in the meantime. Use whichever one is still there.
+  const index = at(beforeId) >= 0 ? at(beforeId) + 1 : at(afterId);
+  if (index < 0) return moved;
+
+  const line = [...others.slice(0, index), moved, ...others.slice(index)];
+  // Usually only the moved issue gets a new rank. When its neighbours leave no room, the stretch that is
+  // spread out again grows on both sides until it has some.
+  let [from, to] = [index, index];
+  for (;;) {
+    const count = to - from + 1;
+    const above = line[from - 1]?.rank;
+    const below = line[to + 1]?.rank;
+    const start = above ?? (below ?? RANK_STEP * (count + 1)) - RANK_STEP * (count + 1);
+    const step = below === undefined ? RANK_STEP : (below - start) / (count + 1);
+    if (step >= MIN_RANK_GAP) {
+      for (let i = from; i <= to; i++) {
+        const issue = line[i]!;
+        tx.put('issues', { ...issue, rank: start + step * (i - from + 1) });
+      }
+      return tx.get('issues', moved.id)!;
+    }
+    from = Math.max(0, from - 1);
+    to = Math.min(line.length - 1, to + 1);
+  }
+}
+
+/** Changes the status and, when neighbours are given, the position. */
 export function moveIssue(
   ctx: AppContext,
   actor: MemberRecord,
@@ -318,33 +359,7 @@ export function moveIssue(
     const current = findIssue(tx, idOrKey);
     if (input.version !== undefined && current.version !== input.version) throw versionConflict(current.key);
     const moved = applyIssueChange(tx, actor, current, { status: input.status });
-    if (!input.beforeId && !input.afterId) return moved;
-
-    const inColumn = tx
-      .all('issues')
-      .filter((i) => i.projectId === moved.projectId && i.status === moved.status && i.id !== moved.id)
-      .sort((a, b) => a.rank - b.rank);
-    const at = (id: string | null | undefined) => (id ? inColumn.findIndex((i) => i.id === id) : -1);
-    // A neighbour may have moved in the meantime. Use whichever one is still there.
-    let index = at(input.beforeId) + 1;
-    if (!index) index = Math.max(0, at(input.afterId));
-    if (at(input.beforeId) < 0 && at(input.afterId) < 0) index = inColumn.length;
-
-    const above = inColumn[index - 1]?.rank;
-    const below = inColumn[index]?.rank;
-    const rank =
-      above === undefined
-        ? (below ?? RANK_STEP * 2) - RANK_STEP
-        : below === undefined
-          ? above + RANK_STEP
-          : (above + below) / 2;
-    if (above !== undefined && below !== undefined && below - above < MIN_RANK_GAP) {
-      // No room left between the neighbours: spread the column out again.
-      inColumn.splice(index, 0, moved);
-      inColumn.forEach((issue, i) => tx.put('issues', { ...issue, rank: (i + 1) * RANK_STEP }));
-      return tx.get('issues', moved.id)!;
-    }
-    return tx.put('issues', { ...moved, rank });
+    return placeBetween(tx, moved, input.beforeId, input.afterId);
   });
 }
 
