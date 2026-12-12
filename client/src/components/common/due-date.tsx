@@ -19,7 +19,7 @@ export function DueDate({
   if (!date) return null;
   const late = status !== 'DONE' && date < today;
   return (
-    <span className={cn('tnum whitespace-nowrap', late && 'font-medium text-danger', className)}>
+    <span className={cn('tnum whitespace-nowrap', className, late && 'font-medium text-danger')}>
       {late && <span className="sr-only">Overdue: </span>}
       {formatDue(date, today)}
     </span>

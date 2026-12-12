@@ -1,5 +1,10 @@
 import { Check } from 'lucide-react';
-import { Checkbox as CheckboxPrimitive, Switch as SwitchPrimitive, Tabs as TabsPrimitive } from 'radix-ui';
+import {
+  Checkbox as CheckboxPrimitive,
+  Switch as SwitchPrimitive,
+  Tabs as TabsPrimitive,
+  ToggleGroup,
+} from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -52,3 +57,36 @@ export const TabsTrigger = ({ className, ...props }: ComponentProps<typeof TabsP
     {...props}
   />
 );
+
+/** A switch between a few views of the same thing. */
+export function Segmented<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: readonly { value: T; label: string }[];
+}) {
+  return (
+    <ToggleGroup.Root
+      type="single"
+      aria-label={label}
+      value={value}
+      onValueChange={(next) => next && onChange(next as T)}
+      className="inline-flex h-8 rounded-md border border-line-strong bg-surface p-0.5"
+    >
+      {options.map((option) => (
+        <ToggleGroup.Item
+          key={option.value}
+          value={option.value}
+          className="rounded-sm px-2.5 text-sm text-ink-2 hover:text-ink data-[state=on]:bg-sunken data-[state=on]:font-medium data-[state=on]:text-ink"
+        >
+          {option.label}
+        </ToggleGroup.Item>
+      ))}
+    </ToggleGroup.Root>
+  );
+}

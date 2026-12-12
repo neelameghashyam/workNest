@@ -3,7 +3,13 @@ import { cn } from '@/lib/utils';
 
 export const Table = ({ className, ...props }: ComponentProps<'table'>) => (
   <div className="overflow-x-auto">
-    <table className={cn('w-full border-collapse text-sm', className)} {...props} />
+    <table
+      className={cn(
+        'w-full border-collapse text-sm [&_:is(td,th):first-child]:pl-4 [&_:is(td,th):last-child]:pr-4',
+        className,
+      )}
+      {...props}
+    />
   </div>
 );
 export const Th = ({ className, ...props }: ComponentProps<'th'>) => (

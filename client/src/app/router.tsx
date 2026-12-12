@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter } from 'react-router';
 import { InvitePage, LoginPage, SetupPage } from '@/features/auth/pages';
 import { AppShell } from './shell';
 import { NotFound, RouteError } from './errors';
@@ -15,7 +15,7 @@ export const router = createBrowserRouter([
       {
         errorElement: <RouteError />,
         children: [
-          { index: true, element: <Navigate to="/team" replace /> },
+          { index: true, lazy: () => import('@/features/dashboard/dashboard-page') },
           { path: 'projects', lazy: () => import('@/features/projects/projects-page') },
           { path: 'projects/:key', lazy: () => import('@/features/projects/project-page') },
           { path: 'my-issues', lazy: () => import('@/features/issues/my-issues-page') },
@@ -24,6 +24,9 @@ export const router = createBrowserRouter([
           { path: 'backlog', lazy: () => import('@/features/sprints/backlog-page') },
           { path: 'sprints', lazy: () => import('@/features/sprints/sprints-page') },
           { path: 'sprints/:id', lazy: () => import('@/features/sprints/sprint-page') },
+          { path: 'calendar', lazy: () => import('@/features/calendar/calendar-page') },
+          { path: 'reports', lazy: () => import('@/features/reports/reports-page') },
+          { path: 'time', lazy: () => import('@/features/worklogs/time-page') },
           { path: 'team', lazy: () => import('@/features/team/page') },
           { path: '*', element: <NotFound /> },
         ],

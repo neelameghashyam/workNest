@@ -15,3 +15,4 @@
 | Rich text editor and renderer                                                        | Done                                            |
 | Projects, issue lists with filters, issue view, quick create, global search          | Done                                            |
 | Kanban board, backlog planning, sprints, burndown and velocity                       | Done                                            |
+| Dashboards, calendar, time tracking and reports with CSV export                      | Done                                            |
