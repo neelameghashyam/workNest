@@ -47,15 +47,7 @@ export function Component() {
   const filters: IssueFilters = { ...state.filters, projectId: project?.id, sort: 'rank' };
   if (sprint) filters.sprintId = sprint.id;
   const { data, error, refetch } = useIssues(filters, Boolean(project && sprints));
-  const wanted = state.filters.type;
-  const issues = useMemo(
-    () =>
-      data
-        // Epics and subtasks are followed through their parent or children, unless someone asks for them.
-        ?.filter((i) => (i.type !== 'EPIC' && i.type !== 'SUBTASK') || wanted?.includes(i.type))
-        .sort(COMPARE[sort]),
-    [data, sort, wanted],
-  );
+  const issues = useMemo(() => data && [...data].sort(COMPARE[sort]), [data, sort]);
 
   if (!project)
     return (

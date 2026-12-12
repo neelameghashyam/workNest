@@ -62,6 +62,19 @@ test('dragging a card changes the status for everyone', async ({ page, browser }
   await other.context().close();
 });
 
+test('the board shows epics next to the other issues', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/boards?project=CP');
+  await page.getByRole('button', { name: 'New issue' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await choose(page, 'Type', /^Epic/);
+  await dialog.getByLabel('Title').fill('Billing');
+  await dialog.getByRole('button', { name: 'Create issue' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Backlog' }).getByRole('link', { name: 'Billing' }),
+  ).toBeVisible();
+});
+
 test('a sprint is planned, started and completed', async ({ page }) => {
   await signIn(page, OWNER);
   await page.goto('/backlog?project=CP');
