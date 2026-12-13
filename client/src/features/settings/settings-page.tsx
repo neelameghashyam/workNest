@@ -34,7 +34,7 @@ export function Component() {
   return (
     <Page title="Settings">
       <div className="grid items-start gap-5 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-8">
-        <nav aria-label="Settings" className="-mx-1 overflow-x-auto md:mx-0">
+        <nav aria-label="Settings" className="-mx-1 scrollbar-none overflow-x-auto md:mx-0">
           <ul className="flex gap-px px-1 md:flex-col md:px-0">
             {sections.map((s) => (
               <li key={s.id}>

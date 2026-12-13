@@ -3,6 +3,8 @@
 @import './rich-text.css' layer(components);
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Laptops with display scaling leave little height, so navigation and headings move closer together. */
+@custom-variant short (@media (max-height: 45rem));
 
 :root {
   color-scheme: light;
@@ -115,8 +117,33 @@
   * {
     border-color: var(--line);
   }
-  html {
-    scrollbar-color: var(--line-strong) transparent;
+  /* One slim scrollbar everywhere: no track, no arrows, and only clearly visible where the pointer is. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    min-height: 2.5rem;
+    border: 3px solid transparent;
+    border-radius: 99px;
+    background: var(--line) content-box;
+  }
+  :hover::-webkit-scrollbar-thumb {
+    background-color: var(--line-strong);
+  }
+  ::-webkit-scrollbar-thumb:is(:hover, :active) {
+    border-width: 2px;
+    background-color: var(--ink-3);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
   }
   body {
     background: var(--canvas);
@@ -150,6 +177,13 @@
   }
 }
 
+/* For strips that scroll sideways on a phone, where a bar would cover the content. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
 @utility tnum {
   font-variant-numeric: tabular-nums;
 }

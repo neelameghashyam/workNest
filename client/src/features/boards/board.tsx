@@ -9,7 +9,7 @@ import {
 import { DndContext, DragOverlay, useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ChevronRight } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { StatusGlyph } from '@/components/common/glyphs';
 import { useConfig } from '@/features/auth/session';
 import { patchCached, useMoveIssue, useUpdateIssue } from '@/features/issues/api';
@@ -62,8 +62,8 @@ function Column({
     <div
       ref={setNodeRef}
       className={cn(
-        'flex flex-col gap-2 rounded-md bg-sunken p-2 transition-opacity',
-        lane ? 'min-h-24' : 'min-h-[calc(100dvh-16rem)]',
+        'flex min-w-0 flex-col gap-2 rounded-md bg-sunken p-1.5 transition-opacity 2xl:p-2',
+        lane && 'min-h-24',
         isOver && !refused && 'outline-2 -outline-offset-2 outline-accent/50',
         refused && 'opacity-40',
       )}
@@ -147,14 +147,19 @@ export function Board({
       if (Object.keys(fields).length) update.mutate({ issue, patch: fields });
     },
   });
-  const columns = { gridTemplateColumns: `repeat(${statuses.length}, minmax(14rem, 1fr))` };
+  const columns = { gridTemplateColumns: `repeat(${statuses.length}, minmax(0, 1fr))` };
   const listName = (id: string) => config.statusLabels[parse(id).status] ?? 'the board';
 
   return (
     <DndContext {...dnd.context} accessibility={{ announcements: announcements(dnd.issues, listName) }}>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="pb-4" style={{ minWidth: `${statuses.length * 14.75}rem` }}>
-          <div className="sticky top-0 z-10 grid gap-3 bg-canvas pb-2" style={columns}>
+      {/* Reaches to the window edges, so the page has one scrollbar in the usual place. */}
+      <div className="relative -mx-4 -mb-5 min-h-0 flex-1 overflow-auto pr-1.5 pl-4 [scrollbar-gutter:stable] sm:-mx-6 sm:pr-3.5 sm:pl-6 short:-mb-4">
+        {/* All columns fit next to each other from a small laptop up. Narrower screens scroll sideways. */}
+        <div
+          className="flex min-h-full min-w-[calc(var(--columns)*14.5rem)] flex-col pb-4 lg:min-w-[calc(var(--columns)*10rem)]"
+          style={{ '--columns': statuses.length } as CSSProperties}
+        >
+          <div className="sticky top-0 z-10 grid gap-2 bg-canvas pb-2 2xl:gap-3" style={columns}>
             {statuses.map((status) => {
               const count = lanes.reduce(
                 (sum, lane) => sum + dnd.itemsOf(listId(lane.key, status)).length,
@@ -180,7 +185,11 @@ export function Board({
           {lanes.map((lane) => {
             const open = group === 'none' || !closed.includes(lane.key);
             return (
-              <section key={lane.key} aria-label={lane.label || 'All issues'} className="mb-3">
+              <section
+                key={lane.key}
+                aria-label={lane.label || 'All issues'}
+                className={group === 'none' ? 'flex flex-1 flex-col' : 'mb-3'}
+              >
                 {group !== 'none' && (
                   <button
                     type="button"
@@ -199,7 +208,7 @@ export function Board({
                   </button>
                 )}
                 {open && (
-                  <div className="grid items-stretch gap-3" style={columns}>
+                  <div className="grid flex-1 items-stretch gap-2 2xl:gap-3" style={columns}>
                     {statuses.map((status) => {
                       const id = listId(lane.key, status);
                       return (

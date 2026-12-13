@@ -331,7 +331,7 @@ export function IssueView({
         onConfirm={() => remove.mutateAsync(issue).then(onDeleted)}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="grid gap-x-8 gap-y-6 px-4 py-5 sm:px-6 @3xl:grid-cols-[minmax(0,1fr)_17.5rem]">
           <div className="flex min-w-0 flex-col gap-6">
             {archived && <Notice>{project.name} is archived, so this issue is read-only.</Notice>}

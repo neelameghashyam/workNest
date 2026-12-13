@@ -81,6 +81,31 @@ test('nothing is wider than a phone', async ({ page }) => {
   expect(wide).toEqual([]);
 });
 
+test('a small laptop shows one scrollbar at most', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 570 });
+  await signIn(page, OWNER);
+  const crowded: string[] = [];
+  for (const path of PAGES) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    const bars = await page.evaluate(() => {
+      const found: string[] = [];
+      for (const el of document.querySelectorAll('html, body *')) {
+        const style = getComputedStyle(el);
+        const scrolls = (overflow: string) => el === document.documentElement || /auto|scroll/.test(overflow);
+        if (style.scrollbarWidth === 'none') continue;
+        if (scrolls(style.overflowY) && el.scrollHeight > el.clientHeight + 1)
+          found.push(`${el.tagName} down`);
+        if (scrolls(style.overflowX) && el.scrollWidth > el.clientWidth + 1)
+          found.push(`${el.tagName} sideways`);
+      }
+      return found;
+    });
+    if (bars.length > 1) crowded.push(`${path}: ${bars.join(', ')}`);
+  }
+  expect(crowded).toEqual([]);
+});
+
 test('signing out ends the session', async ({ page }) => {
   await signIn(page, OWNER);
   await page.getByRole('button', { name: 'Account' }).click();

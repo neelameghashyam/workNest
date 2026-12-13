@@ -59,7 +59,7 @@ export function DialogContent({ title, description, bare, className, children, .
   );
 }
 export const DialogBody = ({ className, ...props }: ComponentProps<'div'>) => (
-  <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', className)} {...props} />
+  <div className={cn('relative min-h-0 flex-1 overflow-y-auto px-5 py-4', className)} {...props} />
 );
 export const DialogFooter = ({ className, ...props }: ComponentProps<'div'>) => (
   <div

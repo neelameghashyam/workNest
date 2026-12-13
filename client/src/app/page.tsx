@@ -38,7 +38,7 @@ export function Page({
   return (
     <div
       className={cn(
-        'flex flex-col gap-5 px-4 py-5 sm:px-6',
+        'flex flex-col gap-5 px-4 py-5 sm:px-6 short:gap-4 short:py-4',
         width === 'full' ? 'h-full min-h-0' : 'mx-auto w-full max-w-6xl',
       )}
     >

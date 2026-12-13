@@ -170,7 +170,7 @@ export function RichTextToolbar({ editor, compact, linkOpen, onLinkOpenChange, o
   return (
     <Toolbar.Root
       aria-label="Formatting"
-      className="flex items-center gap-0.5 overflow-x-auto border-b border-line px-1.5 py-1 [scrollbar-width:none]"
+      className="flex items-center gap-0.5 scrollbar-none overflow-x-auto border-b border-line px-1.5 py-1"
     >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

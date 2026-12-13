@@ -44,14 +44,17 @@ export const TabsContent = ({ className, ...props }: ComponentProps<typeof TabsP
 );
 export const TabsList = ({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) => (
   <TabsPrimitive.List
-    className={cn('flex items-center gap-4 overflow-x-auto border-b border-line', className)}
+    className={cn(
+      'flex scrollbar-none items-center gap-4 overflow-x-auto overflow-y-hidden border-b border-line',
+      className,
+    )}
     {...props}
   />
 );
 export const TabsTrigger = ({ className, ...props }: ComponentProps<typeof TabsPrimitive.Trigger>) => (
   <TabsPrimitive.Trigger
     className={cn(
-      '-mb-px border-b-2 border-transparent py-2 focus-visible:outline-offset-[-2px] text-sm font-medium whitespace-nowrap text-ink-2 hover:text-ink data-[state=active]:border-accent data-[state=active]:text-ink',
+      'border-b-2 border-transparent py-2 focus-visible:outline-offset-[-2px] text-sm font-medium whitespace-nowrap text-ink-2 hover:text-ink data-[state=active]:border-accent data-[state=active]:text-ink',
       className,
     )}
     {...props}

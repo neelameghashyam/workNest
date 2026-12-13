@@ -73,7 +73,7 @@ function Week({
             key={day}
             aria-label={longDay(day)}
             className={cn(
-              'group/day min-h-28 min-w-0 border-l border-line px-1 pb-1.5 first:border-l-0',
+              'group/day min-h-28 min-w-0 short:min-h-20 border-l border-line px-1 pb-1.5 first:border-l-0',
               month && !day.startsWith(month) && 'bg-canvas',
             )}
           >
@@ -300,7 +300,7 @@ export function Component() {
         </Panel>
       ) : (
         <>
-          <div className="hidden min-h-[34rem] flex-1 flex-col overflow-hidden rounded-md border border-line bg-surface md:flex">
+          <div className="hidden shrink-0 grow flex-col overflow-hidden rounded-md border border-line bg-surface md:flex">
             <div aria-hidden className="grid grid-cols-7 border-b border-line">
               {days.slice(0, 7).map((day) => (
                 <span

@@ -51,13 +51,19 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
         {collapsed && <span className="sr-only">{workspace.name}</span>}
       </Link>
       <ProjectSwitcher collapsed={collapsed} onNavigate={onNavigate} />
-      <nav aria-label="Main" className="mt-2 flex-1 overflow-y-auto px-2 pb-4">
+      <nav
+        aria-label="Main"
+        className="relative mt-2 scrollbar-none min-h-0 flex-1 overflow-y-auto px-2 pb-4 short:mt-1 short:pb-2"
+      >
         {NAV.map((group) => (
-          <div key={group.label} className="mt-3 first:mt-1">
+          <div
+            key={group.label}
+            className="mt-3 first:mt-1 short:mt-1.5 short:border-t short:border-line short:pt-1.5 short:first:mt-0 short:first:border-0"
+          >
             {collapsed ? (
               <div className="mx-2 mb-2 h-px bg-line" />
             ) : (
-              <h2 className="px-2 pb-1 text-xs font-normal text-ink-3">{group.label}</h2>
+              <h2 className="px-2 pb-1 text-xs font-normal text-ink-3 short:sr-only">{group.label}</h2>
             )}
             <ul className="flex flex-col gap-px">
               {group.items
@@ -72,7 +78,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
                         {...(onNavigate ? { onClick: onNavigate } : {})}
                         className={({ isActive }) =>
                           cn(
-                            'flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-ink-2 hover:bg-line/60 hover:text-ink',
+                            'flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-ink-2 hover:bg-line/60 hover:text-ink short:h-6.5',
                             isActive &&
                               'bg-accent-soft font-medium text-accent-ink hover:bg-accent-soft hover:text-accent-ink',
                             collapsed && 'justify-center',
@@ -211,7 +217,7 @@ function Frame() {
       >
         Skip to content
       </a>
-      <div className="flex h-dvh overflow-hidden">
+      <div className="relative flex h-dvh overflow-hidden">
         <aside
           className={cn(
             'hidden shrink-0 border-r border-line bg-canvas transition-[width] duration-150 lg:block',
@@ -273,7 +279,7 @@ function Frame() {
             <UserMenu />
           </header>
           {isOwner && <StorageAlert />}
-          <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
+          <main id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto outline-none">
             <Outlet />
           </main>
         </div>
