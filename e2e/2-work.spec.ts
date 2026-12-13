@@ -1,0 +1,120 @@
+import { choose, expect, MEMBER, OWNER, saved, signIn, test } from './helpers';
+
+test('a project gets issues with formatted text that survives a reload', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Customer portal');
+  await expect(page.getByLabel(/^Key/)).toHaveValue('CP');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('heading', { name: 'Customer portal' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'New issue' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Download an invoice as PDF');
+  const editor = dialog.locator('[contenteditable=true]').first();
+  await editor.click();
+  await page.keyboard.type('## Why');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Customers ask for **old** invoices.');
+  await choose(page, 'Assignee', new RegExp(MEMBER.name));
+  await dialog.getByRole('button', { name: 'Create issue' }).click();
+  await expect(page.getByText('CP-001 created')).toBeVisible();
+
+  await page.goto('/issues/CP-001');
+  await expect(page.getByRole('heading', { name: 'Why' })).toBeVisible();
+  await expect(page.locator('strong', { hasText: 'old' })).toBeVisible();
+
+  await page.getByRole('button', { name: /Add a comment/ }).click();
+  await page.locator('[contenteditable=true]').last().click();
+  await page.keyboard.type('Looks good to me');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByText('Looks good to me')).toBeVisible();
+  await saved(page);
+  await page.reload();
+  await expect(page.getByText('Looks good to me')).toBeVisible();
+});
+
+test('dragging a card changes the status for everyone', async ({ page, browser }) => {
+  await signIn(page, OWNER);
+  await page.goto('/boards?project=CP');
+  const card = page.getByRole('link', { name: 'Download an invoice as PDF' });
+  const from = await card.boundingBox();
+  const target = page
+    .getByRole('region', { name: /In progress/ })
+    .or(page.getByRole('list', { name: /In progress/ }));
+  const to = await target.first().boundingBox();
+  await page.mouse.move(from!.x + 20, from!.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(from!.x + 60, from!.y + 20, { steps: 4 });
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + 60, { steps: 12 });
+  await page.mouse.up();
+  await saved(page);
+  await page.reload();
+  await expect(card).toBeVisible();
+
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, MEMBER);
+  await other.goto('/issues/CP-001');
+  await expect(other.getByRole('combobox', { name: 'Status' })).toContainText('In progress');
+  // The person it belongs to was told about it.
+  await other.getByRole('button', { name: /^Notifications, \d+ unread/ }).click();
+  await expect(other.getByText(`${OWNER.name} assigned CP-001 to you`)).toBeVisible();
+  await other.context().close();
+});
+
+test('the board shows epics next to the other issues', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/boards?project=CP');
+  await page.getByRole('button', { name: 'New issue' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await choose(page, 'Type', /^Epic/);
+  await dialog.getByLabel('Title').fill('Billing');
+  await dialog.getByRole('button', { name: 'Create issue' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Backlog' }).getByRole('link', { name: 'Billing' }),
+  ).toBeVisible();
+});
+
+test('a sprint is planned, started and completed', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/backlog?project=CP');
+  await page.getByRole('button', { name: 'New sprint' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Create sprint' }).click();
+  await expect(page.getByText('Sprint 1').first()).toBeVisible();
+  await page.getByRole('checkbox', { name: /CP-001/ }).click();
+  await choose(page, 'Move selected issues', /Sprint 1/);
+  await saved(page);
+  await page.getByRole('button', { name: 'Start sprint' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Start sprint' }).click();
+  await expect(page.getByRole('button', { name: 'Complete sprint' })).toBeVisible();
+  await page.getByRole('button', { name: 'Complete sprint' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Complete sprint' }).click();
+  await expect(page.getByRole('button', { name: 'Complete sprint' })).toHaveCount(0);
+  await page.goto('/sprints?project=CP');
+  await expect(page.getByRole('cell', { name: 'Completed' })).toBeVisible();
+});
+
+test('logged time shows up in the timesheet and in reports', async ({ page }) => {
+  await signIn(page, MEMBER);
+  await page.getByRole('button', { name: 'Log time' }).click();
+  await choose(page, 'Issue', /CP-001/);
+  await page.getByLabel('Time spent').fill('1h 30m');
+  await page.getByRole('dialog').getByRole('button', { name: 'Log time' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/time');
+  await expect(page.getByRole('cell', { name: '1h 30m' }).first()).toBeVisible();
+  await page.goto('/reports');
+  await expect(page.getByText('1h 30m in total')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('menuitem', { name: 'Time entries' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^worknest-time-.*\.csv$/);
+});
+
+test('search finds an issue by a word from its title', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Search issues/).fill('invoice');
+  await page.getByRole('option', { name: /CP-001/ }).click();
+  await expect(page.getByRole('heading', { name: 'Download an invoice as PDF' })).toBeVisible();
+});

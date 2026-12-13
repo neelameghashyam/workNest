@@ -1,0 +1,189 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './rich-text.css' layer(components);
+
+@custom-variant dark (&:where(.dark, .dark *));
+/* Laptops with display scaling leave little height, so navigation and headings move closer together. */
+@custom-variant short (@media (max-height: 45rem));
+
+:root {
+  color-scheme: light;
+  --canvas: #f6f7f7;
+  --surface: #ffffff;
+  --sunken: #eff1f1;
+  --raised: #ffffff;
+  --line: #e2e5e5;
+  --line-strong: #cbd0d0;
+  --ink: #17201f;
+  --ink-2: #4b5756;
+  --ink-3: #5e6968;
+  --accent: #0f5c63;
+  --accent-hover: #0b484e;
+  --accent-soft: #e2eeee;
+  --accent-ink: #0f5c63;
+  --on-accent: #ffffff;
+  --danger: #b3342c;
+  --danger-soft: #faeae8;
+  --warn: #8a5a00;
+  --warn-soft: #fbf1dc;
+  --ok: #1d7a38;
+  --ok-soft: #e5f3e8;
+  --st-backlog: #8b9594;
+  --st-todo: #5b6766;
+  --st-progress: #c98600;
+  --st-review: #c2477f;
+  --st-testing: #2f80d8;
+  --st-done: #1f8a3f;
+  --series-1: #008d9a;
+  --series-2: #e0702c;
+  --series-muted: #c3cac9;
+  --shadow-pop: 0 1px 2px rgb(16 32 31 / 6%), 0 8px 24px rgb(16 32 31 / 10%);
+}
+.dark {
+  color-scheme: dark;
+  --canvas: #101415;
+  --surface: #171c1d;
+  --sunken: #0c1011;
+  --raised: #1e2425;
+  --line: #283031;
+  --line-strong: #3b4546;
+  --ink: #e7ebea;
+  --ink-2: #a9b3b2;
+  --ink-3: #8a9594;
+  --accent: #237a80;
+  --accent-hover: #2c8d94;
+  --accent-soft: #16302f;
+  --accent-ink: #69c3c8;
+  --on-accent: #ffffff;
+  --danger: #ea7d74;
+  --danger-soft: #3a1f1d;
+  --warn: #e0ad4e;
+  --warn-soft: #33290f;
+  --ok: #63bd7b;
+  --ok-soft: #16301d;
+  --st-backlog: #7b8685;
+  --st-todo: #aab4b3;
+  --st-progress: #cc8d1c;
+  --st-review: #d4578d;
+  --st-testing: #4a94e6;
+  --st-done: #2f9e50;
+  --series-1: #0fa3ae;
+  --series-2: #e07a3c;
+  --series-muted: #4a5556;
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 40%), 0 10px 28px rgb(0 0 0 / 45%);
+}
+
+@theme inline {
+  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --shadow-pop: var(--shadow-pop);
+  /* One radius for controls and panels, a smaller one for chips. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+  /* One slim scrollbar everywhere: no track, no arrows, and only clearly visible where the pointer is. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    min-height: 2.5rem;
+    border: 3px solid transparent;
+    border-radius: 99px;
+    background: var(--line) content-box;
+  }
+  :hover::-webkit-scrollbar-thumb {
+    background-color: var(--line-strong);
+  }
+  ::-webkit-scrollbar-thumb:is(:hover, :active) {
+    border-width: 2px;
+    background-color: var(--ink-3);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+  }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.375rem;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* For strips that scroll sideways on a phone, where a bar would cover the content. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}

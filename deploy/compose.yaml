@@ -1,0 +1,40 @@
+# Runs Worknest behind Caddy, which gets and renews the HTTPS certificate.
+#
+#   docker compose -f deploy/compose.yaml --env-file .env up -d --build
+#
+# .env must contain DOMAIN=worknest.example.com next to the settings described in docs/deployment.md.
+name: worknest
+
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      TRUST_PROXY: 1
+      AUTH_DEV_LOGIN: 'false'
+      STORAGE_DRIVER: google-drive
+    # Leaves time to finish the writes that are already queued.
+    stop_grace_period: 30s
+    # Worknest must never run twice at the same time, so do not scale this service.
+    deploy:
+      replicas: 1
+
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ['80:80', '443:443']
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:
