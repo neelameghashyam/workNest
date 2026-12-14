@@ -24,6 +24,7 @@ import { useSprints } from '@/features/sprints/api';
 import { formatDay } from '@/lib/format';
 import { useStoredState } from '@/lib/use-stored-state';
 import { isOpen, useProject } from './api';
+import { EpicsPanel } from './epics-panel';
 import { ProjectActions, ProjectStatusBadge } from './project-parts';
 
 const Fact = ({ label, className, children }: { label: string; className?: string; children: ReactNode }) => (
@@ -114,6 +115,7 @@ export function Component() {
                 empty={<p className="text-sm text-ink-3">No description yet.</p>}
               />
             </Panel>
+            <EpicsPanel projectId={project.id} />
             <History projectId={project.id} />
           </div>
           <div className="flex flex-col gap-5">

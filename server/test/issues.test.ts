@@ -1,4 +1,4 @@
-import { textDoc, type IssueDetail, type ProjectView } from '@worknest/shared';
+import { textDoc, type IssueDetail, type IssueSummary, type ProjectView } from '@worknest/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cleanFileName } from '../src/modules/attachments/attachments.routes';
 import { createTestApp, type Client, type TestApp } from './helpers';
@@ -152,6 +152,35 @@ describe('projects and issues', () => {
     expect(code(await attempt({ type: 'TASK', parentId: story.id }))).toBe('INVALID_PARENT');
     expect(code(await owner.put(`/issues/${story.id}`, { type: 'EPIC', version: 1 }))).toBe('HAS_CHILDREN');
     expect(code(await attempt({ type: 'TASK', components: ['Nope'] }))).toBe('UNKNOWN_COMPONENT');
+  });
+
+  it('counts the progress of epics and filters by them', async () => {
+    const [epic, other] = [await create({ type: 'EPIC', title: 'Billing' }), await create({ type: 'EPIC' })];
+    const story = await create({ parentId: epic.id, storyPoints: 5, status: 'DONE' });
+    const task = await create({ parentId: epic.id, storyPoints: 3 });
+    const sub = await create({ type: 'SUBTASK', parentId: task.id, storyPoints: 1, status: 'DONE' });
+    const loose = await create();
+    const keys = async (epicId: string) =>
+      ((await owner.get(`/issues?sort=key&epicId=${epicId}`)).body as IssueSummary[]).map((i) => i.key);
+
+    const list = (await owner.get('/issues?sort=key')).body as IssueSummary[];
+    const find = (id: string) => list.find((i) => i.id === id)!;
+    // Subtasks are part of their parent and not counted again.
+    expect(find(epic.id).progress).toEqual({ total: 2, done: 1, points: 8, donePoints: 5 });
+    expect(find(other.id).progress.total).toBe(0);
+    expect(find(task.id).progress).toMatchObject({ total: 1, done: 1 });
+    expect(find(sub.id).epic).toEqual({ id: epic.id, key: epic.key, title: 'Billing' });
+    expect([find(epic.id).epic, find(loose.id).epic]).toEqual([null, null]);
+    expect((await owner.get(`/issues/${epic.id}`)).body.progress.points).toBe(8);
+
+    expect(await keys(epic.id)).toEqual([epic, story, task, sub].map((i) => i.key));
+    expect(await keys('none')).toEqual([loose.key]);
+    expect(await keys(`none,${other.id}`)).toEqual([other.key, loose.key]);
+
+    // Subtasks follow their parent to another epic.
+    await owner.put(`/issues/${task.id}`, { parentId: other.id, version: 1 }).expect(200);
+    expect(await keys(other.id)).toEqual([other, task, sub].map((i) => i.key));
+    expect(await keys(epic.id)).toEqual([epic, story].map((i) => i.key));
   });
 
   it('persists board moves and their order', async () => {

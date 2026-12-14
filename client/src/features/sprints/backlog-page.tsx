@@ -57,6 +57,16 @@ function RowFace({
         {issue.title}
       </IssueLink>
       <IssueSigns issue={issue} />
+      {issue.epic && (
+        <span
+          className="hidden max-w-40 min-w-0 items-center gap-1 text-xs text-ink-3 lg:flex"
+          title={`Epic: ${issue.epic.title}`}
+        >
+          <TypeIcon type="EPIC" className="size-3.5 shrink-0" />
+          <span className="sr-only">Epic: </span>
+          <span className="truncate">{issue.epic.title}</span>
+        </span>
+      )}
       <span className="hidden gap-1 lg:flex">
         {issue.labels.slice(0, 2).map((label) => (
           <Badge key={label} className="font-normal">

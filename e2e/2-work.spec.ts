@@ -126,6 +126,37 @@ test('the board shows epics next to the other issues', async ({ page }) => {
   ).toBeVisible();
 });
 
+test('a card moves to another epic by dragging, and the epic shows its progress', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/boards?project=CP');
+  await choose(page, 'Group by', 'Epic');
+  const none = page.getByRole('region', { name: 'No epic' });
+  const billing = page.getByRole('region', { name: 'Billing' });
+  const name = 'Download an invoice as PDF';
+  const from = (await none.getByRole('link', { name }).boundingBox())!;
+  const to = (await billing.getByRole('list', { name: 'In progress' }).locator('..').boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y - 10, { steps: 4 });
+  await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 12 });
+  await page.mouse.up();
+  await expect(billing.getByRole('link', { name })).toBeVisible();
+  await saved(page);
+  await page.reload();
+  await expect(billing.getByRole('link', { name })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Billing/ })).toContainText('0 of 1 issue done');
+
+  // Other views name the epic, and the filter narrows the list to it.
+  await choose(page, 'Group by', 'Nothing');
+  await expect(page.getByRole('link', { name }).getByText('Billing')).toBeVisible();
+  await page.goto('/projects/CP');
+  await expect(page.getByRole('progressbar', { name: 'Billing done' })).toBeVisible();
+  await page.goto('/projects/CP?tab=issues');
+  await choose(page, 'Epic', 'Billing');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('tbody').getByRole('row')).toHaveCount(2);
+});
+
 test('a sprint is planned, started and completed', async ({ page }) => {
   await signIn(page, OWNER);
   await page.goto('/backlog?project=CP');

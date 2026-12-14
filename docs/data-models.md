@@ -77,6 +77,7 @@ An archived project is read-only. It cannot be archived while a sprint is runnin
 | `completedAt`                       | Set when the issue reaches `DONE`, cleared when it is reopened           |
 
 - Epics contain ordinary issues, ordinary issues contain subtasks. Subtasks always need a parent.
+- A subtask belongs to the epic of its parent. The progress of an epic counts its issues and their story points, but not their subtasks.
 - Epics and subtasks are not planned into sprints themselves.
 - Deleting an issue moves it to the trash together with its subtasks, comments, time entries and files. Children of an epic stay and lose their parent.
 - For 30 days it can be restored with everything, including links and children. What no longer fits, such as a completed sprint, is left out and reported. After that a daily job removes it and its files.

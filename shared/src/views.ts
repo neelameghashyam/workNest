@@ -82,11 +82,22 @@ export interface ProjectView extends Project {
   activeSprintId: string | null;
 }
 
+/** Work directly below an issue: the issues of an epic, or the subtasks of any other issue. */
+export interface ChildProgress {
+  total: number;
+  done: number;
+  points: number;
+  donePoints: number;
+}
+export type EpicRef = Pick<Issue, 'id' | 'key' | 'title'>;
+
 /** An issue without its long-form documents, plus the counters used by lists and boards. */
 export interface IssueSummary extends Omit<Issue, 'description' | 'acceptanceCriteria' | 'links'> {
   commentCount: number;
   attachmentCount: number;
-  subtasks: { total: number; done: number };
+  progress: ChildProgress;
+  /** The epic it belongs to. Subtasks take it from their parent. */
+  epic: EpicRef | null;
   loggedMinutes: number;
   blocked: boolean;
 }
@@ -110,6 +121,8 @@ export interface IssueDetail extends Issue {
   children: IssueRef[];
   relations: IssueRelation[];
   attachments: Attachment[];
+  progress: ChildProgress;
+  epic: EpicRef | null;
   commentCount: number;
   loggedMinutes: number;
 }

@@ -123,6 +123,8 @@ export const issueQuerySchema = z
     assigneeId: list,
     label: list,
     component: list,
+    /** Ids of epics, or `none`. Covers the epic itself, its issues and their subtasks. */
+    epicId: list,
     /** Sprint id, or `none` for the backlog. */
     sprintId: idSchema,
     parentId: idSchema,

@@ -103,7 +103,7 @@ Projects and issues can be addressed by id or key.
 | `PUT /comments/:id`                | `body`, `version`                                                                                   |
 | `DELETE /comments/:id`             | Deletes a comment                                                                                   |
 
-Filters of `GET /issues`: `projectId`, `status`, `type`, `priority`, `assigneeId`, `label`, `component` (comma separated lists; `assigneeId=none` means unassigned), `sprintId` (`none` means backlog), `parentId`, `overdue`, `open`, `q`, `sort` and `order`.
+Filters of `GET /issues`: `projectId`, `status`, `type`, `priority`, `assigneeId`, `label`, `component`, `epicId` (comma separated lists; `assigneeId=none` means unassigned, `epicId=none` means without an epic; an epic is found together with its issues and their subtasks), `sprintId` (`none` means backlog), `parentId`, `overdue`, `open`, `q`, `sort` and `order`.
 
 ## Sprints
 

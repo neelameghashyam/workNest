@@ -3,6 +3,7 @@ import type {
   Attachment,
   Comment,
   CreateIssueInput,
+  EpicRef,
   Issue,
   IssueDetail,
   IssueSummary,
@@ -26,6 +27,7 @@ export interface IssueFilters {
   assigneeId?: string[];
   label?: string[];
   component?: string[];
+  epicId?: string[];
   sprintId?: string;
   parentId?: string;
   overdue?: boolean;
@@ -48,6 +50,9 @@ export const useIssues = (filters: IssueFilters, enabled = true) =>
         : undefined,
   });
 
+/** Epics with their progress, of one project or of all open ones. */
+export const useEpics = (projectId?: string) => useIssues({ projectId, type: ['EPIC'], sort: 'rank' });
+
 const detailKey = (key: string) => ['issue', key.toUpperCase()];
 export const useIssue = (key: string) =>
   useQuery({
@@ -61,11 +66,25 @@ export const useIssue = (key: string) =>
 type Fields = Partial<Issue>;
 export type IssueLike = Pick<Issue, 'id' | 'key' | 'version'> & Fields;
 
+function cachedEpic(id: string | null): EpicRef | null {
+  for (const [, list] of queryClient.getQueriesData<IssueSummary[]>({ queryKey: ['issues'] })) {
+    const epic = list?.find((i) => i.id === id && i.type === 'EPIC');
+    if (epic) return { id: epic.id, key: epic.key, title: epic.title };
+  }
+  return null;
+}
+
 /** Shows a change in every list before the server has confirmed it. */
 export function patchCached(id: string, patch: Fields) {
-  queryClient.setQueriesData<IssueSummary[]>({ queryKey: ['issues'] }, (list) =>
-    list?.some((i) => i.id === id) ? list.map((i) => (i.id === id ? { ...i, ...patch } : i)) : list,
-  );
+  const epic = patch.parentId === undefined ? null : cachedEpic(patch.parentId);
+  // Subtasks move to another epic together with their parent.
+  const apply = (i: IssueSummary): IssueSummary =>
+    i.id === id
+      ? { ...i, ...patch, ...(patch.parentId === undefined || i.type === 'SUBTASK' ? {} : { epic }) }
+      : patch.parentId !== undefined && i.type === 'SUBTASK' && i.parentId === id
+        ? { ...i, epic }
+        : i;
+  queryClient.setQueriesData<IssueSummary[]>({ queryKey: ['issues'] }, (list) => list?.map(apply));
   queryClient.setQueriesData<IssueDetail>({ queryKey: ['issue'] }, (issue) =>
     issue?.id === id ? { ...issue, ...patch } : issue,
   );

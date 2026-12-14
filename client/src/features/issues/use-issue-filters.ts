@@ -9,6 +9,7 @@ const LISTS = {
   assignee: 'assigneeId',
   label: 'label',
   component: 'component',
+  epic: 'epicId',
 } as const;
 export type ListFilter = keyof typeof LISTS;
 const NAMES = [...Object.keys(LISTS), 'sprint', 'overdue', 'q'];

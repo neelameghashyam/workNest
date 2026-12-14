@@ -6,7 +6,7 @@ import { TypeIcon } from '@/components/common/glyphs';
 import { Button } from '@/components/ui/button';
 import { Tip } from '@/components/ui/menu';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
-import { timeAgo } from '@/lib/format';
+import { plural, timeAgo } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useUpdateIssue } from './api';
 import { AssigneeSelect, PrioritySelect, StatusSelect } from './fields';
@@ -15,7 +15,7 @@ import { IssueLink } from './issue-link';
 
 /** Small counters after a title: blocked, subtasks, comments, files. */
 export function IssueSigns({ issue }: { issue: IssueSummary }) {
-  const { subtasks, commentCount, attachmentCount } = issue;
+  const { progress, commentCount, attachmentCount } = issue;
   return (
     <span className="tnum flex shrink-0 items-center gap-2 text-xs text-ink-3 [&_svg]:size-3.5">
       {issue.blocked && (
@@ -23,12 +23,12 @@ export function IssueSigns({ issue }: { issue: IssueSummary }) {
           <Ban className="text-danger" role="img" aria-label="Blocked" />
         </Tip>
       )}
-      {subtasks.total > 0 && (
+      {progress.total > 0 && (
         <span
           className="flex items-center gap-1"
-          title={`${subtasks.done} of ${subtasks.total} subtasks done`}
+          title={`${progress.done} of ${plural(progress.total, issue.type === 'EPIC' ? 'issue' : 'subtask')} done`}
         >
-          <CircleCheckBig aria-hidden /> {subtasks.done}/{subtasks.total}
+          <CircleCheckBig aria-hidden /> {progress.done}/{progress.total}
         </span>
       )}
       {commentCount > 0 && (
@@ -62,15 +62,18 @@ export function IssueTable({
   order = 'asc',
   onSort,
   group = 'none',
+  projectId,
 }: {
   issues: IssueSummary[];
   sort?: string | null;
   order?: 'asc' | 'desc';
   onSort?: (sort: string, order: 'asc' | 'desc') => void;
   group?: string;
+  /** Set when all issues belong to one project. */
+  projectId?: string | undefined;
 }) {
   const update = useUpdateIssue();
-  const groupIssues = useGroupIssues();
+  const groupIssues = useGroupIssues(projectId);
   const [limit, setLimit] = useState(PAGE);
   const shown = issues.slice(0, limit);
   return (
@@ -114,6 +117,7 @@ export function IssueTable({
                 >
                   <span className="flex items-center gap-2">
                     {g.icon} {g.label} <span className="tnum font-normal text-ink-3">{g.issues.length}</span>
+                    {g.note && <span className="tnum text-xs font-normal text-ink-3">{g.note}</span>}
                   </span>
                 </th>
               </tr>

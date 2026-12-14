@@ -3,6 +3,8 @@ import {
   PRIORITY_ORDER,
   extractText,
   isOverdue,
+  type ChildProgress,
+  type EpicRef,
   type Issue,
   type IssueDetail,
   type IssueQuery,
@@ -33,11 +35,21 @@ export const toIssueRef = (issue: Issue): IssueRef => ({
   assigneeId: issue.assigneeId,
 });
 
+/** The epic above an issue. Subtasks belong to the epic of their parent. */
+export function epicOf(store: ReadStore, issue: Issue): Issue | null {
+  let parent = store.get('issues', issue.parentId);
+  if (issue.type === 'SUBTASK') parent = store.get('issues', parent?.parentId ?? null);
+  return parent?.type === 'EPIC' ? parent : null;
+}
+const toEpicRef = (epic: Issue | null): EpicRef | null =>
+  epic && { id: epic.id, key: epic.key, title: epic.title };
+
+const NO_CHILDREN: ChildProgress = { total: 0, done: 0, points: 0, donePoints: 0 };
 interface Counters {
   comments: Map<string, number>;
   attachments: Map<string, number>;
   minutes: Map<string, number>;
-  subtasks: Map<string, { total: number; done: number }>;
+  progress: Map<string, ChildProgress>;
   blocked: Set<string>;
 }
 
@@ -51,7 +63,7 @@ function counters({ storage }: AppContext): Counters {
       comments: new Map(),
       attachments: new Map(),
       minutes: new Map(),
-      subtasks: new Map(),
+      progress: new Map(),
       blocked: new Set(),
     };
     for (const c of storage.all('comments')) add(result.comments, c.issueId, 1);
@@ -59,10 +71,15 @@ function counters({ storage }: AppContext): Counters {
     for (const w of storage.all('worklogs')) add(result.minutes, w.issueId, w.minutes);
     for (const issue of storage.all('issues')) {
       if (issue.parentId) {
-        const progress = result.subtasks.get(issue.parentId) ?? { total: 0, done: 0 };
+        const progress = result.progress.get(issue.parentId) ?? { ...NO_CHILDREN };
+        const points = issue.storyPoints ?? 0;
         progress.total++;
-        if (issue.status === 'DONE') progress.done++;
-        result.subtasks.set(issue.parentId, progress);
+        progress.points += points;
+        if (issue.status === 'DONE') {
+          progress.done++;
+          progress.donePoints += points;
+        }
+        result.progress.set(issue.parentId, progress);
       }
       if (issue.status !== 'DONE')
         for (const link of issue.links) if (link.type === 'BLOCKS') result.blocked.add(link.issueId);
@@ -79,7 +96,8 @@ export function toIssueSummary(ctx: AppContext, issue: Issue): IssueSummary {
     commentCount: c.comments.get(issue.id) ?? 0,
     attachmentCount: c.attachments.get(issue.id) ?? 0,
     loggedMinutes: c.minutes.get(issue.id) ?? 0,
-    subtasks: c.subtasks.get(issue.id) ?? { total: 0, done: 0 },
+    progress: c.progress.get(issue.id) ?? NO_CHILDREN,
+    epic: toEpicRef(epicOf(ctx.storage, issue)),
     blocked: issue.status !== 'DONE' && c.blocked.has(issue.id),
   };
 }
@@ -110,6 +128,8 @@ export function toIssueDetail(ctx: AppContext, issue: Issue): IssueDetail {
       .all('attachments')
       .filter((a) => a.issueId === issue.id)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    progress: c.progress.get(issue.id) ?? NO_CHILDREN,
+    epic: toEpicRef(epicOf(storage, issue)),
     commentCount: c.comments.get(issue.id) ?? 0,
     loggedMinutes: c.minutes.get(issue.id) ?? 0,
   };
@@ -150,6 +170,11 @@ export function listIssues(ctx: AppContext, query: IssueQuery): IssueSummary[] {
     if (!matchesAny(query.assigneeId, [issue.assigneeId])) return false;
     if (!matchesAny(query.label, issue.labels)) return false;
     if (!matchesAny(query.component, issue.components)) return false;
+    if (
+      query.epicId?.length &&
+      !matchesAny(query.epicId, [issue.type === 'EPIC' ? issue.id : (epicOf(storage, issue)?.id ?? null)])
+    )
+      return false;
     if (query.sprintId && issue.sprintId !== (query.sprintId === 'none' ? null : query.sprintId))
       return false;
     if (query.parentId && issue.parentId !== query.parentId) return false;
