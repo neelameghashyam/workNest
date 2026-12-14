@@ -34,6 +34,7 @@ const COLLECTIONS: Record<string, string> = {
   activity: 'Activity months',
   notifications: 'Inboxes',
   attachments: 'Attachments',
+  trash: 'Trash',
   sessions: 'Sessions',
   recoveryLog: 'Recovery events',
 };

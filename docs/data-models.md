@@ -37,6 +37,7 @@ Each record is one file named `<id>.json`, wrapped in an envelope:
 | `notifications`          | Inbox             | Person, newest 200                      |
 | `attachments/records`    | Attachment        | File                                    |
 | `attachments/files`      | The file itself   | File                                    |
+| `trash`                  | Deleted issue     | Deletion, for 30 days                   |
 | `indexes`                | Copies of records | Folder. Can be deleted at any time      |
 
 Ids are random and never reused. Times are UTC in ISO 8601 format. Plain dates (`YYYY-MM-DD`) such as due dates have no time zone; "today" is decided by the time zone of the workspace.
@@ -77,7 +78,8 @@ An archived project is read-only. It cannot be archived while a sprint is runnin
 
 - Epics contain ordinary issues, ordinary issues contain subtasks. Subtasks always need a parent.
 - Epics and subtasks are not planned into sprints themselves.
-- Deleting an issue also deletes its subtasks, comments, time entries and files. Children of an epic stay and lose their parent. The history keeps the event.
+- Deleting an issue moves it to the trash together with its subtasks, comments, time entries and files. Children of an epic stay and lose their parent.
+- For 30 days it can be restored with everything, including links and children. What no longer fits, such as a completed sprint, is left out and reported. After that a daily job removes it and its files.
 
 The settings can rename statuses, types and priorities and switch types off. The stored values stay the same.
 

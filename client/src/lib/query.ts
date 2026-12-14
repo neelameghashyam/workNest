@@ -42,6 +42,7 @@ const WORK_KEYS = [
   'activity',
   'team-stats',
   'search',
+  'trash',
 ];
 export const refreshWork = () =>
   queryClient.invalidateQueries({ predicate: (q) => WORK_KEYS.includes(String(q.queryKey[0])) });

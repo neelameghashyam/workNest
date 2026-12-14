@@ -10,10 +10,12 @@ import type {
   MoveIssueInput,
   PlanIssuesInput,
   RichTextDoc,
+  TrashItem,
   UpdateIssueInput,
 } from '@worknest/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
+import { offerUndo } from '@/features/trash/undo';
 import { poll, queryClient, refreshWork } from '@/lib/query';
 
 export interface IssueFilters {
@@ -199,8 +201,9 @@ export const useCreateIssue = (silent = false) =>
   });
 export const useDeleteIssue = () =>
   useMutation({
-    mutationFn: (issue: IssueLike) => api.delete(`/issues/${issue.id}`),
-    onSuccess: (_result, issue) => {
+    mutationFn: (issue: IssueLike) => api.delete<TrashItem>(`/issues/${issue.id}`),
+    onSuccess: (item, issue) => {
+      offerUndo([item]);
       queryClient.removeQueries({ queryKey: detailKey(issue.key) });
       void refreshWork();
     },

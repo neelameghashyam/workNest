@@ -11,6 +11,7 @@ Everyone signs in with Google. All data is stored as JSON files in the owner's G
 - Time tracking, calendar, personal and team dashboards, reports with CSV export
 - Comments with mentions, notifications and a complete activity history
 - Invitations, roles, workflow settings, light and dark theme
+- Trash that keeps deleted issues for 30 days
 - Daily and manual backups with checksums and a restore preview
 
 ## Run it locally

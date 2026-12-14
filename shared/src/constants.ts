@@ -92,6 +92,8 @@ export const ACTIVITY_TYPES = [
   'ISSUE_STATUS_CHANGED',
   'ISSUE_ASSIGNED',
   'ISSUE_DELETED',
+  'ISSUE_RESTORED',
+  'ISSUE_PURGED',
   'ISSUE_LINKED',
   'ISSUE_UNLINKED',
   'COMMENT_ADDED',
@@ -124,6 +126,9 @@ export const NOTIFICATION_TYPES = [
   'MEMBER_JOINED',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+/** Deleted issues can be restored for this long. */
+export const TRASH_DAYS = 30;
 
 export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 

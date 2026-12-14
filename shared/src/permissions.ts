@@ -7,6 +7,7 @@ const OWNER_ONLY = [
   'team.manage',
   'storage.manage',
   'backups.manage',
+  'trash.purge',
 ] as const;
 const EVERYONE = [
   'team.view',
@@ -41,6 +42,8 @@ export const canArchiveProject = (actor: Actor, project: Pick<Project, 'leadId' 
   isOwner(actor) || project.leadId === actor.id || project.createdBy === actor.id;
 export const canDeleteIssue = (actor: Actor, issue: Pick<Issue, 'reporterId'>) =>
   isOwner(actor) || issue.reporterId === actor.id;
+/** Whoever may delete an issue may also bring it back. */
+export const canRestoreIssue = canDeleteIssue;
 export const canEditComment = (actor: Actor, comment: Pick<Comment, 'authorId'>) =>
   comment.authorId === actor.id;
 export const canDeleteComment = (actor: Actor, comment: Pick<Comment, 'authorId'>) =>

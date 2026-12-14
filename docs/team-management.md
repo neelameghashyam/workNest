@@ -13,6 +13,8 @@ A workspace has exactly one owner and at most three active members. Both limits 
 | Archive or restore a project                            | Yes   | If they lead or created it         |
 | Delete an issue                                         | Yes   | If they reported it                |
 | Edit a comment                                          | Own   | Own                                |
+| Restore an issue from the trash                         | Yes   | Own                                |
+| Remove an issue from the trash for good                 | Yes   | No                                 |
 | Delete a comment or a file                              | Yes   | Own                                |
 | Change a time entry                                     | Yes   | Own                                |
 | Invite, deactivate and reactivate people                | Yes   | No                                 |

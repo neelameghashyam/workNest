@@ -22,6 +22,7 @@ const NAMES: Record<string, string> = {
   activity: 'Activity months',
   notifications: 'Inboxes',
   attachments: 'Attachments',
+  trash: 'Trash',
 };
 
 /** Shows what a restore would do before it can be confirmed with the workspace name. */

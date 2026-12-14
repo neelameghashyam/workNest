@@ -1,5 +1,6 @@
 import type { AppContext } from './context';
 import { runDailyBackup } from './modules/backups/backups.service';
+import { purgeExpiredTrash } from './modules/issues/trash.service';
 import { sendDueReminders } from './modules/notifications/reminders';
 
 const INTERVAL_MS = 30 * 60_000;
@@ -13,6 +14,7 @@ export function startScheduler(ctx: AppContext): () => void {
     for (const [name, job] of [
       ['daily backup', runDailyBackup],
       ['due date reminders', sendDueReminders],
+      ['trash', purgeExpiredTrash],
     ] as const) {
       try {
         await job(ctx);

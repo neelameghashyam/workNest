@@ -114,6 +114,25 @@ export interface IssueDetail extends Issue {
   loggedMinutes: number;
 }
 
+export interface TrashItem {
+  id: string;
+  issue: IssueRef;
+  projectId: string;
+  reporterId: string;
+  deletedAt: string;
+  deletedBy: string;
+  /** After this moment the issue is removed for good. */
+  expiresAt: string;
+  subtasks: number;
+  comments: number;
+  attachments: number;
+}
+export interface RestoredIssue {
+  issue: IssueRef;
+  /** What could not be brought back exactly as it was. */
+  notes: string[];
+}
+
 export interface SprintView extends Sprint {
   totals: { issues: number; done: number; points: number; donePoints: number; estimateMinutes: number };
 }

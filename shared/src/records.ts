@@ -219,6 +219,23 @@ export const attachmentSchema = z.object({
 });
 export type Attachment = z.infer<typeof attachmentSchema>;
 
+/** One deletion: the issue, its subtasks and everything that belonged to them, so all of it can come back. */
+export const trashSchema = z.object({
+  id: idSchema,
+  issueId: idSchema,
+  deletedAt: timestamp,
+  deletedBy: idSchema,
+  issues: z.array(issueSchema).min(1),
+  comments: z.array(commentSchema),
+  worklogs: z.array(worklogSchema),
+  attachments: z.array(attachmentSchema),
+  /** Links that other issues had to the deleted ones. */
+  inboundLinks: z.array(z.object({ from: idSchema, link: issueLinkSchema })),
+  /** Issues that lost their parent by this deletion. */
+  detached: z.array(z.object({ issueId: idSchema, parentId: idSchema })),
+});
+export type TrashRecord = z.infer<typeof trashSchema>;
+
 export const fieldChangeSchema = z.object({
   field: z.string(),
   from: z.string().nullable(),
@@ -297,6 +314,7 @@ export interface RecordTypes {
   activity: ActivitySegment;
   notifications: Inbox;
   attachments: Attachment;
+  trash: TrashRecord;
   sessions: SessionRecord;
   recoveryLog: RecoveryLogEntry;
 }
@@ -313,6 +331,7 @@ export const RECORD_SCHEMAS: { [K in CollectionName]: z.ZodType<RecordTypes[K]> 
   activity: activitySegmentSchema,
   notifications: inboxSchema,
   attachments: attachmentSchema,
+  trash: trashSchema,
   sessions: sessionSchema,
   recoveryLog: recoveryLogSchema,
 };

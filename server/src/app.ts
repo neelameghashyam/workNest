@@ -19,6 +19,7 @@ import { attachmentsRouter } from './modules/attachments/attachments.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { backupsRouter, storageRouter } from './modules/backups/backups.routes';
 import { commentsRouter, issuesRouter, worklogsRouter } from './modules/issues/issues.routes';
+import { trashRouter } from './modules/issues/trash.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
 import {
@@ -78,6 +79,7 @@ export function createApp(ctx: AppContext, options: { clientDir?: string } = {})
   api.use('/settings', settingsRouter(ctx));
   api.use('/projects', projectsRouter(ctx));
   api.use('/issues', issuesRouter(ctx));
+  api.use('/trash', trashRouter(ctx));
   api.use('/sprints', sprintsRouter(ctx));
   api.use('/comments', commentsRouter(ctx));
   api.use('/worklogs', worklogsRouter(ctx));

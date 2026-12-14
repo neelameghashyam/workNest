@@ -1,6 +1,5 @@
 import {
   canBeParent,
-  canDeleteIssue,
   canTransition,
   extractMentions,
   formatDuration,
@@ -19,7 +18,7 @@ import type { z } from 'zod';
 import type { AppContext } from '../../context';
 import type { ReadStore, Transaction } from '../../integrations/storage/transaction';
 import { newId } from '../../lib/crypto';
-import { badRequest, conflict, forbidden, notFound, versionConflict } from '../../lib/errors';
+import { badRequest, conflict, notFound, versionConflict } from '../../lib/errors';
 import { recordActivity } from '../activity/activity.service';
 import { issueLink, notify } from '../notifications/notifications.service';
 import { requireActiveMember, requireOpenProject } from '../projects/projects.service';
@@ -361,53 +360,6 @@ export function moveIssue(
     const moved = applyIssueChange(tx, actor, current, { status: input.status });
     return placeBetween(tx, moved, input.beforeId, input.afterId);
   });
-}
-
-/** Deletes the issue with its subtasks, comments, worklogs and attachments. The audit history remains. */
-export async function deleteIssue(ctx: AppContext, actor: MemberRecord, idOrKey: string): Promise<void> {
-  const files = await ctx.storage.transact('delete issue', (tx) => {
-    const issue = findIssue(tx, idOrKey);
-    requireOpenProject(tx, issue.projectId);
-    if (!canDeleteIssue(actor, issue))
-      throw forbidden('Only the owner or the reporter can delete this issue');
-    const doomed = new Set([issue.id]);
-    for (const other of tx.all('issues'))
-      if (other.parentId === issue.id && other.type === 'SUBTASK') doomed.add(other.id);
-
-    const orphaned: string[] = [];
-    for (const id of doomed) {
-      const target = tx.get('issues', id)!;
-      const sprint = tx.get('sprints', target.sprintId);
-      if (sprint?.status === 'ACTIVE') changeSprint(tx, id, sprint.id, null);
-      tx.delete('issues', id);
-    }
-    for (const other of tx.all('issues')) {
-      const links = other.links.filter((l) => !doomed.has(l.issueId));
-      const detached = other.parentId !== null && doomed.has(other.parentId);
-      if (links.length !== other.links.length || detached)
-        tx.put('issues', {
-          ...other,
-          links,
-          parentId: detached ? null : other.parentId,
-          version: other.version + 1,
-        });
-    }
-    for (const c of tx.all('comments')) if (doomed.has(c.issueId)) tx.delete('comments', c.id);
-    for (const w of tx.all('worklogs')) if (doomed.has(w.issueId)) tx.delete('worklogs', w.id);
-    for (const a of tx.all('attachments'))
-      if (a.issueId && doomed.has(a.issueId)) {
-        tx.delete('attachments', a.id);
-        orphaned.push(a.fileId);
-      }
-    recordActivity(tx, {
-      actorId: actor.id,
-      type: 'ISSUE_DELETED',
-      summary: `deleted ${issue.key} "${issue.title}"`,
-      issue,
-    });
-    return orphaned;
-  });
-  for (const fileId of files) await ctx.storage.removeFile(fileId);
 }
 
 export function linkIssues(

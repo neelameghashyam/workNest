@@ -14,7 +14,7 @@ Only the owner can see, create, download and restore backups.
 
 ## Contents
 
-Included: workspace, settings, members, projects, issues, sprints, comments, time entries, attachment records, notifications and the activity history.
+Included: workspace, settings, members, projects, issues, sprints, comments, time entries, attachment records, the trash, notifications and the activity history.
 
 Left out on purpose:
 
@@ -37,6 +37,7 @@ What a restore does:
 | Data                                                                                  | Effect                                                                           |
 | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Workspace, settings, projects, issues, sprints, comments, time entries, notifications | Replaced by the backup                                                           |
+| Trash                                                                                 | Replaced by the backup. Backups from before there was a trash leave it alone     |
 | Activity history                                                                      | Merged. Events that happened after the backup are kept                           |
 | Members                                                                               | Access never changes. People who are only in the backup come back without access |
 

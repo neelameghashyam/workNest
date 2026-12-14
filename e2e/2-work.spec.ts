@@ -94,6 +94,30 @@ test('a sprint is planned, started and completed', async ({ page }) => {
   await expect(page.getByRole('cell', { name: 'Completed' })).toBeVisible();
 });
 
+test('a deleted issue comes back from the trash', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/projects/CP?tab=issues&issue=CP-001');
+  const remove = async () => {
+    await page.getByRole('button', { name: 'More actions' }).last().click();
+    await page.getByRole('menuitem', { name: /Delete issue/ }).click();
+    await page.getByRole('button', { name: 'Delete issue' }).click();
+    await expect(page.getByText('CP-001 moved to the trash')).toBeVisible();
+  };
+  await remove();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('CP-001 restored')).toBeVisible();
+  await page.goto('/issues/CP-001');
+  await expect(page.getByText('Looks good to me')).toBeVisible();
+
+  await remove();
+  await page.goto('/trash');
+  await expect(page.getByText('With 1 comment')).toBeVisible();
+  await page.getByRole('button', { name: 'Restore CP-001' }).click();
+  await expect(page.getByText('The trash is empty')).toBeVisible();
+  await page.goto('/issues/CP-001');
+  await expect(page.getByText('Looks good to me')).toBeVisible();
+});
+
 test('logged time shows up in the timesheet and in reports', async ({ page }) => {
   await signIn(page, MEMBER);
   await page.getByRole('button', { name: 'Log time' }).click();

@@ -17,7 +17,8 @@ import { requirePermission } from '../../middleware/auth';
 import { listActivity } from '../activity/activity.service';
 import { addComment, deleteComment, editComment, listComments } from './comments.service';
 import { findIssue, listIssues, toIssueDetail } from './issues.queries';
-import { createIssue, deleteIssue, linkIssues, moveIssue, unlinkIssues, updateIssue } from './issues.service';
+import { createIssue, linkIssues, moveIssue, unlinkIssues, updateIssue } from './issues.service';
+import { trashIssue } from './trash.service';
 import { addWorklog, deleteWorklog, listWorklogs, updateWorklog } from './worklogs.service';
 
 export function issuesRouter(ctx: AppContext): Router {
@@ -39,8 +40,7 @@ export function issuesRouter(ctx: AppContext): Router {
     res.json(toIssueDetail(ctx, await updateIssue(ctx, currentMember(req), param(req), patch)));
   });
   router.delete('/:id', write, async (req, res) => {
-    await deleteIssue(ctx, currentMember(req), param(req));
-    res.status(204).end();
+    res.json(await trashIssue(ctx, currentMember(req), param(req)));
   });
   router.patch('/:id/status', write, async (req, res) => {
     const move = parse(moveIssueSchema, req.body);

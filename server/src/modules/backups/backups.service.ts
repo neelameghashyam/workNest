@@ -34,6 +34,7 @@ const INCLUDED = [
   'comments',
   'worklogs',
   'attachments',
+  'trash',
   'notifications',
   'activity',
 ] as const satisfies CollectionName[];
@@ -45,18 +46,29 @@ const REPLACED = [
   'comments',
   'worklogs',
   'attachments',
+  'trash',
   'notifications',
 ] as const satisfies CollectionName[];
 
 const KEEP: Partial<Record<BackupKind, number>> = { DAILY: 14, PRE_RESTORE: 5 };
 const FORMAT = 'worknest-backup';
 
-type BackupData = { [K in (typeof INCLUDED)[number]]: RecordTypes[K][] } & { system: SystemRecords };
+type Included = (typeof INCLUDED)[number];
+/** Backups made before there was a trash do not have that part. */
+type Optional = 'trash';
+type BackupData = { [K in Exclude<Included, Optional>]: RecordTypes[K][] } & {
+  [K in Optional]?: RecordTypes[K][];
+} & { system: SystemRecords };
 export interface BackupFile {
   format: typeof FORMAT;
   meta: BackupMeta;
   data: BackupData;
 }
+
+/** The parts this backup has. */
+const partsOf = (file: BackupFile) => INCLUDED.filter((name) => file.data[name] !== undefined);
+const recordsOf = <C extends Included>(file: BackupFile, name: C) =>
+  (file.data[name] ?? []) as RecordTypes[C][];
 
 const checksumOf = (value: unknown) => sha256(JSON.stringify(value));
 const sealMeta = ({ checksum: _checksum, ...meta }: BackupMeta) => checksumOf(meta);
@@ -93,7 +105,7 @@ export async function createBackup(
     schemaVersion: SCHEMA_VERSION,
     createdAt: at,
     createdBy: actor?.id ?? null,
-    counts: Object.fromEntries(INCLUDED.map((name) => [name, data[name].length])),
+    counts: Object.fromEntries(INCLUDED.map((name) => [name, data[name]?.length ?? 0])),
     checksums: Object.fromEntries(Object.entries(data).map(([name, value]) => [name, checksumOf(value)])),
     checksum: '',
   };
@@ -176,8 +188,10 @@ export function validateBackup(content: Buffer): {
     file = JSON.parse(content.toString('utf8')) as BackupFile;
     if (file.format !== FORMAT || typeof file.meta !== 'object' || typeof file.data !== 'object')
       throw new Error();
-    if (INCLUDED.some((name) => !Array.isArray(file.data[name])) || !file.data.system) throw new Error();
     if (typeof file.meta.checksums !== 'object' || typeof file.meta.counts !== 'object') throw new Error();
+    const isOldTrash = (name: Included) => name === 'trash' && !(name in file.meta.checksums);
+    if (INCLUDED.some((name) => !Array.isArray(file.data[name]) && !isOldTrash(name))) throw new Error();
+    if (!file.data.system) throw new Error();
   } catch {
     return { file: null, meta: null, problems: ['This is not a Worknest backup, or it is damaged.'] };
   }
@@ -188,14 +202,16 @@ export function validateBackup(content: Buffer): {
     );
   if (sealMeta(meta) !== meta.checksum)
     problems.push('The backup details were modified after it was created.');
-  for (const name of ['system', ...INCLUDED] as const)
+  const parts = partsOf(file);
+  for (const name of ['system', ...parts] as const)
     if (checksumOf(data[name]) !== meta.checksums[name])
       problems.push(`The checksum of "${name}" does not match.`);
-  for (const name of INCLUDED) {
-    if (data[name].length !== meta.counts[name]) problems.push(`"${name}" is incomplete.`);
-    const invalid = data[name].filter((record) => !RECORD_SCHEMAS[name].safeParse(record).success).length;
+  for (const name of parts) {
+    const records = recordsOf(file, name);
+    if (records.length !== meta.counts[name]) problems.push(`"${name}" is incomplete.`);
+    const invalid = records.filter((record) => !RECORD_SCHEMAS[name].safeParse(record).success).length;
     if (invalid) problems.push(`"${name}" contains ${invalid} invalid records.`);
-    if (new Set(data[name].map((r) => r.id)).size !== data[name].length)
+    if (new Set(records.map((r) => r.id)).size !== records.length)
       problems.push(`"${name}" contains duplicate ids.`);
   }
   for (const [name, schema] of Object.entries(SYSTEM_SCHEMAS))
@@ -232,11 +248,11 @@ export async function previewRestore(ctx: AppContext, id: string): Promise<Resto
   const ownership = ownershipProblem(ctx.storage, file);
   if (ownership) return { valid: false, problems: [ownership], warnings: [], meta, changes: [] };
 
-  const changes = INCLUDED.map((collection) => {
+  const changes = partsOf(file).map((collection) => {
     const current = new Map<string, unknown>(ctx.storage.all(collection).map((r) => [r.id, r]));
     const result = { collection, added: 0, changed: 0, removed: 0, unchanged: 0 };
     const merged = collection === 'members' || collection === 'activity';
-    for (const record of file.data[collection]) {
+    for (const record of recordsOf(file, collection)) {
       const existing = current.get(record.id);
       if (!existing) result.added++;
       else if (merged || JSON.stringify(existing) === JSON.stringify(record)) result.unchanged++;
@@ -318,7 +334,7 @@ export async function restoreBackup(
       file.data.system.workspace.id === getWorkspace(tx).id ? actor.id : file.data.system.workspace.ownerId;
     restoreMembers(tx, file);
     const replace = <C extends (typeof REPLACED)[number]>(collection: C) => {
-      const records = file.data[collection] as RecordTypes[C][];
+      const records = recordsOf(file, collection);
       const ids = new Set(records.map((r) => r.id));
       for (const { id: currentId } of tx.all(collection))
         if (!ids.has(currentId)) tx.delete(collection, currentId);
@@ -328,7 +344,13 @@ export async function restoreBackup(
           tx.put(collection, record);
       }
     };
-    REPLACED.forEach(replace);
+    const parts = partsOf(file);
+    for (const collection of REPLACED) if (parts.includes(collection)) replace(collection);
+    if (!parts.includes('trash')) {
+      // An issue that is back on the board must not be in the trash as well.
+      const back = new Set(file.data.issues.map((i) => i.id));
+      for (const entry of tx.all('trash')) if (back.has(entry.issueId)) tx.delete('trash', entry.id);
+    }
     restoreActivity(tx, file.data.activity);
     tx.putSystem('workspace', { ...file.data.system.workspace, updatedAt: tx.now });
     tx.putSystem('app-config', file.data.system['app-config']);

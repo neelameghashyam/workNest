@@ -16,6 +16,7 @@ const PAGES = [
   '/notifications',
   '/activity',
   '/reports',
+  '/trash',
   '/time',
   '/settings',
   '/settings?section=workflow',

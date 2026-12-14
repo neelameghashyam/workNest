@@ -48,7 +48,7 @@ describe('projects and issues', () => {
     expect(keys[0]).toBe('WORK-001');
     expect(keys.at(-1)).toBe('WORK-012');
     expect(new Set(keys).size).toBe(12);
-    await owner.delete('/issues/WORK-012').expect(204);
+    await owner.delete('/issues/WORK-012').expect(200);
     expect((await create()).key).toBe('WORK-013');
   });
 
@@ -315,7 +315,11 @@ describe('projects and issues', () => {
     expect((await app.anonymous().get(`/attachments/${image.body.id}/content`)).status).toBe(401);
 
     expect(app.driver.inFolder('attachments/files')).toHaveLength(2);
-    await ana.delete(`/issues/${issue.id}`).expect(204);
+    const deleted = await ana.delete(`/issues/${issue.id}`).expect(200);
+    // The trash keeps the files until the issue is removed for good.
+    expect(app.driver.inFolder('attachments/files')).toHaveLength(2);
+    expect(code(await ana.delete(`/trash/${deleted.body.id}`))).toBe('FORBIDDEN');
+    await owner.delete(`/trash/${deleted.body.id}`).expect(204);
     expect(app.driver.inFolder('attachments/files')).toHaveLength(0);
   });
 
@@ -327,7 +331,7 @@ describe('projects and issues', () => {
     await owner.post(`/issues/${sub.id}/comments`, { body: textDoc('hi') });
     await owner.post(`/issues/${sub.id}/worklogs`, { minutes: 5, date: '2026-06-17' });
     expect(code(await ana.delete(`/issues/${story.id}`))).toBe('FORBIDDEN');
-    await owner.delete(`/issues/${story.id}`).expect(204);
+    await owner.delete(`/issues/${story.id}`).expect(200);
     await app.restart();
     expect((await owner.get('/issues')).body).toHaveLength(1);
     expect((await owner.get(`/issues/${other.id}`)).body.relations).toEqual([]);

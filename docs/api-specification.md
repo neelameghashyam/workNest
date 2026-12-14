@@ -88,7 +88,10 @@ Projects and issues can be addressed by id or key.
 | `POST /issues`                     | `projectId`, `type`, `title`, optionally the other fields and `attachmentIds`                       |
 | `GET /issues/:id`                  | Everything about one issue                                                                          |
 | `PUT /issues/:id`                  | Changes the given fields                                                                            |
-| `DELETE /issues/:id`               | Deletes the issue and what belongs to it                                                            |
+| `DELETE /issues/:id`               | Moves the issue and what belongs to it to the trash. Returns the trash item                         |
+| `GET /trash`                       | Deleted issues, newest first                                                                        |
+| `POST /trash/:id/restore`          | Brings the issue back. `notes` says what could not be restored exactly                              |
+| `DELETE /trash/:id`                | Owner only. Removes the issue and its files for good                                                |
 | `PATCH /issues/:id/status`         | `status`, optionally `beforeId` and `afterId`: the issues directly above and below the new position |
 | `PATCH /issues/:id/assignee`       | `assigneeId` or `null`                                                                              |
 | `POST /issues/:id/links`           | `type`, `issueId`                                                                                   |

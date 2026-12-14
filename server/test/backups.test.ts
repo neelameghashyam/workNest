@@ -1,5 +1,6 @@
 import { textDoc, type BackupListItem, type BackupMeta, type RestorePreview } from '@worknest/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { sha256 } from '../src/lib/crypto';
 import { runDailyBackup, type BackupFile } from '../src/modules/backups/backups.service';
 import { sendDueReminders } from '../src/modules/notifications/reminders';
 import { createTestApp, type Client, type TestApp } from './helpers';
@@ -83,6 +84,41 @@ describe('backups', () => {
     await owner.post(`/backups/${meta.id}/restore`, { confirm: 'Acme', checksum: meta.checksum }).expect(200);
     expect(app.storage.get('members', ana.id)!.status).toBe('DEACTIVATED');
     expect((await ana.get('/auth/me')).status).toBe(401);
+  });
+
+  it('carries the trash along and still accepts backups from before it existed', async () => {
+    await create('in the trash');
+    await create('live');
+    const { id: trashId } = (await owner.delete('/issues/WORK-001')).body as { id: string };
+    const meta = await backup();
+    await owner.delete(`/trash/${trashId}`).expect(204);
+    later();
+    const restore = (m: { id: string; checksum: string }) =>
+      owner.post(`/backups/${m.id}/restore`, { confirm: 'Acme', checksum: m.checksum });
+    await restore(meta).expect(200);
+    expect(app.storage.all('trash')).toHaveLength(1);
+    await owner.post(`/trash/${trashId}/restore`).expect(200);
+    expect(await titles()).toEqual(['in the trash', 'live']);
+
+    // A backup without the part for the trash, as earlier versions made them.
+    const file = JSON.parse((await owner.get(`/backups/${meta.id}/download`)).text) as BackupFile;
+    delete file.data.trash;
+    delete file.meta.checksums.trash;
+    delete file.meta.counts.trash;
+    const { checksum: _old, ...rest } = file.meta;
+    rest.id = rest.id.replace(/.{8}$/, '0badc0de');
+    file.meta = { ...rest, checksum: sha256(JSON.stringify(rest)) };
+    const sent = Buffer.from(JSON.stringify(file));
+    await owner.post('/backups/import').attach('file', sent, 'b.json').expect(201);
+    await owner.delete('/issues/WORK-002').expect(200);
+    await owner.delete('/issues/WORK-001').expect(200);
+    const old = await preview(file.meta.id);
+    expect(old).toMatchObject({ valid: true });
+    expect(old.changes.map((c) => c.collection)).not.toContain('trash');
+    await restore(file.meta).expect(200);
+    expect(await titles()).toEqual(['live']);
+    // WORK-001 is not in that backup, so it stays in the trash. WORK-002 is live again and leaves it.
+    expect(app.storage.all('trash').map((t) => t.issues[0]!.title)).toEqual(['in the trash']);
   });
 
   it('refuses damaged or foreign backups', async () => {

@@ -1,4 +1,10 @@
-import { canDeleteIssue, formatDuration, type IssueDetail, type UpdateIssueInput } from '@worknest/shared';
+import {
+  TRASH_DAYS,
+  canDeleteIssue,
+  formatDuration,
+  type IssueDetail,
+  type UpdateIssueInput,
+} from '@worknest/shared';
 import { Ellipsis, Link2, Maximize2, Trash2, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -23,7 +29,7 @@ import { isOpen, useProject } from '@/features/projects/api';
 import { useWorklogs } from '@/features/worklogs/api';
 import { WorklogDialog } from '@/features/worklogs/worklog-dialog';
 import { WorklogList } from '@/features/worklogs/worklog-list';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useDeleteIssue, useIssueActivity, useUpdateIssue } from './api';
 import {
@@ -326,7 +332,7 @@ export function IssueView({
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete ${issue.key}?`}
-        description={`"${issue.title}" is deleted with its comments, files and logged time${subtasks ? `, and so are its ${subtasks} subtasks` : ''}. This cannot be undone.`}
+        description={`"${issue.title}" moves to the trash with its comments, files and logged time${subtasks ? `, and so do its ${plural(subtasks, 'subtask')}` : ''}. You can restore it for ${TRASH_DAYS} days.`}
         action="Delete issue"
         onConfirm={() => remove.mutateAsync(issue).then(onDeleted)}
       />
