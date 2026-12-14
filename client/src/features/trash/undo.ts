@@ -1,4 +1,4 @@
-import type { RestoredIssue, TrashItem } from '@worknest/shared';
+import type { RestoredIssue, RestoredMany, TrashItem } from '@worknest/shared';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/lib/api';
 import { plural } from '@/lib/format';
@@ -13,11 +13,22 @@ export function reportRestored({ issue, notes }: RestoredIssue) {
   });
 }
 
+function reportMany({ restored, skipped }: RestoredMany) {
+  const details = [
+    ...restored.filter((r) => r.notes.length).map((r) => `${r.issue.key}: ${r.notes.join('. ')}.`),
+    ...skipped.map((s) => `${s.key ?? 'One issue'} was not restored: ${s.reason}.`),
+  ];
+  (skipped.length ? toast.warning : toast.success)(`${plural(restored.length, 'issue')} restored`, {
+    ...(details.length ? { description: details.join(' '), duration: 15_000 } : {}),
+  });
+}
+
 /** Tells that issues were deleted and offers to take it back right away. */
 export function offerUndo(items: TrashItem[]) {
   const undo = async () => {
     try {
-      for (const { id } of items) reportRestored(await restoreItem(id));
+      if (items.length === 1) reportRestored(await restoreItem(items[0]!.id));
+      else reportMany(await api.post<RestoredMany>('/trash/restore', { ids: items.map((i) => i.id) }));
     } catch (error) {
       toast.error(errorMessage(error));
     }

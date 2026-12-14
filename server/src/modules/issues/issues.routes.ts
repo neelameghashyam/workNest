@@ -1,5 +1,7 @@
 import {
   assignIssueSchema,
+  bulkIdsSchema,
+  bulkUpdateSchema,
   createCommentSchema,
   createIssueSchema,
   createLinkSchema,
@@ -15,6 +17,7 @@ import type { AppContext } from '../../context';
 import { currentMember, param, parse } from '../../lib/http';
 import { requirePermission } from '../../middleware/auth';
 import { listActivity } from '../activity/activity.service';
+import { bulkDelete, bulkUpdate } from './bulk.service';
 import { addComment, deleteComment, editComment, listComments } from './comments.service';
 import { findIssue, listIssues, toIssueDetail } from './issues.queries';
 import { createIssue, linkIssues, moveIssue, unlinkIssues, updateIssue } from './issues.service';
@@ -31,6 +34,13 @@ export function issuesRouter(ctx: AppContext): Router {
   router.post('/', write, async (req, res) => {
     const issue = await createIssue(ctx, currentMember(req), parse(createIssueSchema, req.body));
     res.status(201).json(toIssueDetail(ctx, issue));
+  });
+  router.post('/bulk', write, async (req, res) => {
+    const { issueIds, change } = parse(bulkUpdateSchema, req.body);
+    res.json(await bulkUpdate(ctx, currentMember(req), issueIds, change));
+  });
+  router.post('/bulk-delete', write, async (req, res) => {
+    res.json(await bulkDelete(ctx, currentMember(req), parse(bulkIdsSchema, req.body).issueIds));
   });
   router.get('/:id', (req, res) => {
     res.json(toIssueDetail(ctx, findIssue(ctx.storage, param(req))));

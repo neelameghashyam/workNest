@@ -142,6 +142,9 @@ export const EMAIL_TOPIC_NAMES = Object.keys(EMAIL_TOPICS) as [EmailTopic, ...Em
 /** Only what someone has to act on. Everything else is in the inbox anyway. */
 export const DEFAULT_EMAIL_TOPICS: readonly EmailTopic[] = ['assigned', 'mentions', 'due'];
 
+/** Issues that can be changed in one step. */
+export const BULK_LIMIT = 200;
+
 /** Deleted issues can be restored for this long. */
 export const TRASH_DAYS = 30;
 

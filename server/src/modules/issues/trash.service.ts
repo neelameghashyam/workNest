@@ -7,13 +7,14 @@ import {
   type Issue,
   type MemberRecord,
   type RestoredIssue,
+  type RestoredMany,
   type TrashItem,
   type TrashRecord,
 } from '@worknest/shared';
 import type { AppContext } from '../../context';
 import type { ReadStore, Transaction } from '../../integrations/storage/transaction';
 import { newId } from '../../lib/crypto';
-import { conflict, forbidden, notFound } from '../../lib/errors';
+import { AppError, conflict, forbidden, notFound } from '../../lib/errors';
 import { recordActivity } from '../activity/activity.service';
 import { requireOpenProject } from '../projects/projects.service';
 import { findIssue, toIssueRef } from './issues.queries';
@@ -78,7 +79,7 @@ export function moveToTrash(tx: Transaction, actor: MemberRecord, issue: Issue):
   return entry;
 }
 
-const toItem = (entry: TrashRecord): TrashItem => {
+export const toTrashItem = (entry: TrashRecord): TrashItem => {
   const issue = mainIssue(entry);
   return {
     id: entry.id,
@@ -95,7 +96,7 @@ const toItem = (entry: TrashRecord): TrashItem => {
 };
 
 export const trashIssue = (ctx: AppContext, actor: MemberRecord, idOrKey: string): Promise<TrashItem> =>
-  ctx.storage.transact('delete issue', (tx) => toItem(moveToTrash(tx, actor, findIssue(tx, idOrKey))));
+  ctx.storage.transact('delete issue', (tx) => toTrashItem(moveToTrash(tx, actor, findIssue(tx, idOrKey))));
 
 /** Newest first. */
 export const listTrash = (ctx: AppContext): TrashItem[] =>
@@ -103,7 +104,7 @@ export const listTrash = (ctx: AppContext): TrashItem[] =>
     .all('trash')
     .filter((entry) => expiryOf(entry) > ctx.clock().getTime())
     .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
-    .map(toItem);
+    .map(toTrashItem);
 
 function findEntry(store: ReadStore, id: string): TrashRecord {
   const entry = store.get('trash', id);
@@ -115,84 +116,103 @@ function findEntry(store: ReadStore, id: string): TrashRecord {
  * Brings everything back. The workspace may have changed since the deletion, so every reference is checked
  * again, and what no longer fits is left out and reported instead of failing the whole restore.
  */
-export function restoreFromTrash(ctx: AppContext, actor: MemberRecord, id: string): Promise<RestoredIssue> {
-  return ctx.storage.transact('restore issue', (tx) => {
-    const entry = findEntry(tx, id);
-    const original = mainIssue(entry);
-    if (!canRestoreIssue(actor, original))
-      throw forbidden('Only the owner or the reporter can restore this issue');
-    requireOpenProject(tx, original.projectId);
-    if (tx.get('issues', original.id)) throw conflict(`${original.key} exists already`, 'ALREADY_RESTORED');
-    const notes = new Set<string>();
-    const ids = new Set(entry.issues.map((i) => i.id));
-    const exists = (issueId: string) => ids.has(issueId) || tx.get('issues', issueId) !== undefined;
+export const restoreFromTrash = (ctx: AppContext, actor: MemberRecord, id: string): Promise<RestoredIssue> =>
+  ctx.storage.transact('restore issue', (tx) => restoreEntry(tx, actor, id));
 
-    const restore = (issue: Issue): Issue => {
-      const next = { ...issue, updatedAt: tx.now, version: issue.version + 1 };
-      // After an old backup was restored, the number may belong to a newer issue.
-      if (tx.all('issues').some((i) => i.key === issue.key)) {
-        const project = tx.get('projects', issue.projectId)!;
-        next.number = project.issueCounter + 1;
-        next.key = formatIssueKey(project.key, next.number);
-        tx.put('projects', { ...project, issueCounter: next.number });
-        notes.add(`${issue.key} is in use by another issue, so this one is now ${next.key}`);
-      }
-      if (next.parentId && !ids.has(next.parentId)) {
-        const parent = tx.get('issues', next.parentId);
-        if (!parent || !canBeParent(parent.type, next.type)) {
-          const trashed = tx.all('trash').find((t) => t.issues.some((i) => i.id === next.parentId));
-          if (trashed && next.type === 'SUBTASK')
-            throw conflict(`Restore ${mainIssue(trashed).key} first, which it belongs to`, 'PARENT_IN_TRASH');
-          next.parentId = null;
-          if (next.type === 'SUBTASK') next.type = 'TASK';
-          notes.add(
-            issue.type === 'SUBTASK'
-              ? 'Its parent issue no longer exists, so it is now a task'
-              : 'It no longer belongs to an epic, because that is gone',
-          );
-        }
-      }
-      const sprint = tx.get('sprints', next.sprintId);
-      // Finished work stays with its sprint. Open work of a completed sprint goes back to the backlog.
-      if (next.sprintId && (!sprint || (sprint.status === 'COMPLETED' && next.status !== 'DONE'))) {
-        next.sprintId = null;
-        notes.add(`${sprint?.name ?? 'Its sprint'} is over, so it is in the backlog now`);
-      } else if (sprint?.status === 'ACTIVE') changeSprint(tx, next.id, null, sprint.id);
-      if (next.assigneeId && tx.get('members', next.assigneeId)?.status !== 'ACTIVE') {
-        next.assigneeId = null;
-        notes.add('The person it was assigned to is no longer active');
-      }
-      next.links = next.links.filter((l) => exists(l.issueId));
-      if (next.links.length < issue.links.length) notes.add('Some linked issues no longer exist');
-      return tx.put('issues', next);
-    };
-    // The issue itself first, so that its subtasks find their parent.
-    const restored = restore(original);
-    for (const issue of entry.issues) if (issue.id !== original.id) restore(issue);
+function restoreEntry(tx: Transaction, actor: MemberRecord, id: string): RestoredIssue {
+  const entry = findEntry(tx, id);
+  const original = mainIssue(entry);
+  if (!canRestoreIssue(actor, original))
+    throw forbidden('Only the owner or the reporter can restore this issue');
+  requireOpenProject(tx, original.projectId);
+  if (tx.get('issues', original.id)) throw conflict(`${original.key} exists already`, 'ALREADY_RESTORED');
+  const notes = new Set<string>();
+  const ids = new Set(entry.issues.map((i) => i.id));
+  const exists = (issueId: string) => ids.has(issueId) || tx.get('issues', issueId) !== undefined;
 
-    for (const { from, link } of entry.inboundLinks) {
-      const other = tx.get('issues', from);
-      if (!other || other.links.some((l) => l.id === link.id)) continue;
-      tx.put('issues', { ...other, links: [...other.links, link], version: other.version + 1 });
+  const restore = (issue: Issue): Issue => {
+    const next = { ...issue, updatedAt: tx.now, version: issue.version + 1 };
+    // After an old backup was restored, the number may belong to a newer issue.
+    if (tx.all('issues').some((i) => i.key === issue.key)) {
+      const project = tx.get('projects', issue.projectId)!;
+      next.number = project.issueCounter + 1;
+      next.key = formatIssueKey(project.key, next.number);
+      tx.put('projects', { ...project, issueCounter: next.number });
+      notes.add(`${issue.key} is in use by another issue, so this one is now ${next.key}`);
     }
-    for (const { issueId, parentId } of entry.detached) {
-      const child = tx.get('issues', issueId);
-      const parent = tx.get('issues', parentId);
-      // Someone may have given it another parent since.
-      if (child && parent && child.parentId === null && canBeParent(parent.type, child.type))
-        tx.put('issues', { ...child, parentId, version: child.version + 1 });
+    if (next.parentId && !ids.has(next.parentId)) {
+      const parent = tx.get('issues', next.parentId);
+      if (!parent || !canBeParent(parent.type, next.type)) {
+        const trashed = tx.all('trash').find((t) => t.issues.some((i) => i.id === next.parentId));
+        if (trashed && next.type === 'SUBTASK')
+          throw conflict(`Restore ${mainIssue(trashed).key} first, which it belongs to`, 'PARENT_IN_TRASH');
+        next.parentId = null;
+        if (next.type === 'SUBTASK') next.type = 'TASK';
+        notes.add(
+          issue.type === 'SUBTASK'
+            ? 'Its parent issue no longer exists, so it is now a task'
+            : 'It no longer belongs to an epic, because that is gone',
+        );
+      }
     }
-    for (const c of entry.comments) tx.put('comments', c);
-    for (const w of entry.worklogs) tx.put('worklogs', w);
-    for (const a of entry.attachments) tx.put('attachments', a);
-    tx.delete('trash', entry.id);
-    recordActivity(tx, {
-      actorId: actor.id,
-      type: 'ISSUE_RESTORED',
-      summary: `restored ${restored.key} from the trash`,
-      issue: restored,
-    });
-    return { issue: toIssueRef(restored), notes: [...notes] };
+    const sprint = tx.get('sprints', next.sprintId);
+    // Finished work stays with its sprint. Open work of a completed sprint goes back to the backlog.
+    if (next.sprintId && (!sprint || (sprint.status === 'COMPLETED' && next.status !== 'DONE'))) {
+      next.sprintId = null;
+      notes.add(`${sprint?.name ?? 'Its sprint'} is over, so it is in the backlog now`);
+    } else if (sprint?.status === 'ACTIVE') changeSprint(tx, next.id, null, sprint.id);
+    if (next.assigneeId && tx.get('members', next.assigneeId)?.status !== 'ACTIVE') {
+      next.assigneeId = null;
+      notes.add('The person it was assigned to is no longer active');
+    }
+    next.links = next.links.filter((l) => exists(l.issueId));
+    if (next.links.length < issue.links.length) notes.add('Some linked issues no longer exist');
+    return tx.put('issues', next);
+  };
+  // The issue itself first, so that its subtasks find their parent.
+  const restored = restore(original);
+  for (const issue of entry.issues) if (issue.id !== original.id) restore(issue);
+
+  for (const { from, link } of entry.inboundLinks) {
+    const other = tx.get('issues', from);
+    if (!other || other.links.some((l) => l.id === link.id)) continue;
+    tx.put('issues', { ...other, links: [...other.links, link], version: other.version + 1 });
+  }
+  for (const { issueId, parentId } of entry.detached) {
+    const child = tx.get('issues', issueId);
+    const parent = tx.get('issues', parentId);
+    // Someone may have given it another parent since.
+    if (child && parent && child.parentId === null && canBeParent(parent.type, child.type))
+      tx.put('issues', { ...child, parentId, version: child.version + 1 });
+  }
+  for (const c of entry.comments) tx.put('comments', c);
+  for (const w of entry.worklogs) tx.put('worklogs', w);
+  for (const a of entry.attachments) tx.put('attachments', a);
+  tx.delete('trash', entry.id);
+  recordActivity(tx, {
+    actorId: actor.id,
+    type: 'ISSUE_RESTORED',
+    summary: `restored ${restored.key} from the trash`,
+    issue: restored,
+  });
+  return { issue: toIssueRef(restored), notes: [...notes] };
+}
+
+/** Brings several deleted issues back in the given order. Those that cannot come back stay in the trash. */
+export function restoreMany(ctx: AppContext, actor: MemberRecord, ids: string[]): Promise<RestoredMany> {
+  return ctx.storage.transact('restore issues', (tx) => {
+    const result: RestoredMany = { restored: [], skipped: [] };
+    for (const id of new Set(ids)) {
+      const entry = tx.get('trash', id);
+      try {
+        result.restored.push(tx.part((part) => restoreEntry(part, actor, id)));
+      } catch (error) {
+        if (!(error instanceof AppError)) throw error;
+        const issue = entry && mainIssue(entry);
+        result.skipped.push({ issueId: issue?.id ?? id, key: issue?.key ?? null, reason: error.message });
+      }
+    }
+    return result;
   });
 }
 

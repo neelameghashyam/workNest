@@ -286,22 +286,26 @@ export function deleteSprint(ctx: AppContext, actor: MemberRecord, id: string): 
 }
 
 /**
- * Moves several issues into a sprint or back to the backlog in one step. Planned work becomes "to do", and
+ * The change that puts an issue into a sprint or back to the backlog. Planned work becomes "to do", and
  * work that was not started returns to the backlog status, unless the workflow forbids it.
  */
+export function planningPatch(store: ReadStore, issue: Issue, sprintId: string | null) {
+  const [from, to] = sprintId ? (['BACKLOG', 'TO_DO'] as const) : (['TO_DO', 'BACKLOG'] as const);
+  const follows = issue.sprintId !== sprintId && issue.status === from;
+  return follows && canTransition(getConfig(store), from, to) ? { sprintId, status: to } : { sprintId };
+}
+
+/** Moves several issues into a sprint or back to the backlog in one step, optionally to a certain place. */
 export function planIssues(
   ctx: AppContext,
   actor: MemberRecord,
   { issueIds, sprintId, beforeId, afterId }: z.output<typeof planIssuesSchema>,
 ): Promise<Issue[]> {
   return ctx.storage.transact('plan issues', (tx) => {
-    const [from, to] = sprintId ? (['BACKLOG', 'TO_DO'] as const) : (['TO_DO', 'BACKLOG'] as const);
-    const allowed = canTransition(getConfig(tx), from, to);
     let above = beforeId;
     return [...new Set(issueIds)].map((id) => {
       const issue = findIssue(tx, id);
-      const status = allowed && issue.status === from ? { status: to } : {};
-      const planned = applyIssueChange(tx, actor, issue, { sprintId, ...status });
+      const planned = applyIssueChange(tx, actor, issue, planningPatch(tx, issue, sprintId));
       const placed = placeBetween(tx, planned, above, afterId);
       // Several issues stay together, in the order they were given.
       if (above || afterId) above = placed.id;

@@ -147,6 +147,26 @@ export interface TrashItem {
   comments: number;
   attachments: number;
 }
+/** An issue that was left as it is, and why. */
+export interface SkippedIssue {
+  issueId: string;
+  /** Null when it no longer exists. */
+  key: string | null;
+  reason: string;
+}
+export interface BulkUpdateResult {
+  changed: number;
+  skipped: SkippedIssue[];
+}
+export interface BulkDeleteResult {
+  /** In the order in which they can be restored. */
+  deleted: TrashItem[];
+  skipped: SkippedIssue[];
+}
+export interface RestoredMany {
+  restored: RestoredIssue[];
+  skipped: SkippedIssue[];
+}
 export interface RestoredIssue {
   issue: IssueRef;
   /** What could not be brought back exactly as it was. */

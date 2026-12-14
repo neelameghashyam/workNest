@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  BULK_LIMIT,
   ISSUE_STATUSES,
   ISSUE_TYPES,
   LINK_TYPES,
@@ -102,9 +103,28 @@ export const assignIssueSchema = z.object({
   version: expectedVersion.optional(),
 });
 export const createLinkSchema = z.object({ type: z.enum(LINK_TYPES), issueId: idSchema });
+const idsSchema = z.array(idSchema).min(1).max(BULK_LIMIT, `Choose ${BULK_LIMIT} issues at most`);
+/** One change for many issues. Labels are added and removed, so that the others on each issue stay. */
+export const bulkUpdateSchema = z.object({
+  issueIds: idsSchema,
+  change: z
+    .object({
+      status: z.enum(ISSUE_STATUSES),
+      priority: z.enum(PRIORITIES),
+      assigneeId: idSchema.nullable(),
+      sprintId: idSchema.nullable(),
+      epicId: idSchema.nullable(),
+      addLabels: uniqueTags(20),
+      removeLabels: uniqueTags(20),
+    })
+    .partial()
+    .refine((change) => Object.values(change).some((v) => v !== undefined), 'Choose what to change'),
+});
+export const bulkIdsSchema = z.object({ issueIds: idsSchema });
+export const restoreManySchema = z.object({ ids: z.array(idSchema).min(1).max(BULK_LIMIT) });
 /** Moves issues into a sprint, or to the backlog when `sprintId` is null, optionally to a certain position. */
 export const planIssuesSchema = z.object({
-  issueIds: z.array(idSchema).min(1).max(200),
+  issueIds: idsSchema,
   sprintId: idSchema.nullable(),
   beforeId: idSchema.nullish(),
   afterId: idSchema.nullish(),
@@ -219,6 +239,7 @@ export const searchQuerySchema = z.object({ q: z.string().trim().min(1).max(200)
 
 export type CreateIssueInput = z.input<typeof createIssueSchema>;
 export type UpdateIssueInput = z.input<typeof updateIssueSchema>;
+export type BulkUpdateInput = z.input<typeof bulkUpdateSchema>;
 export type PlanIssuesInput = z.input<typeof planIssuesSchema>;
 export type MoveIssueInput = z.input<typeof moveIssueSchema>;
 export type CreateProjectInput = z.input<typeof createProjectSchema>;

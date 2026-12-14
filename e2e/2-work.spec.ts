@@ -164,7 +164,7 @@ test('a sprint is planned, started and completed', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Create sprint' }).click();
   await expect(page.getByText('Sprint 1').first()).toBeVisible();
   await page.getByRole('checkbox', { name: /CP-001/ }).click();
-  await choose(page, 'Move selected issues', /Sprint 1/);
+  await choose(page, 'Sprint of the selected issues', /Sprint 1/);
   await saved(page);
   await page.getByRole('button', { name: 'Start sprint' }).first().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Start sprint' }).click();
@@ -198,6 +198,64 @@ test('a deleted issue comes back from the trash', async ({ page }) => {
   await expect(page.getByText('The trash is empty')).toBeVisible();
   await page.goto('/issues/CP-001');
   await expect(page.getByText('Looks good to me')).toBeVisible();
+});
+
+test('many issues are changed and deleted at once', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/backlog?project=CP');
+  await page.getByRole('button', { name: 'Add issue' }).last().click();
+  const title = page.getByLabel('Title of the new issue');
+  for (const name of ['Bulk one', 'Bulk two', 'Bulk three']) {
+    await title.fill(name);
+    await title.press('Enter');
+  }
+  await saved(page);
+  await page.goto('/projects/CP?tab=issues&q=bulk&sort=key');
+  const rows = page.locator('tbody').getByRole('row');
+  await expect(rows).toHaveCount(3);
+  const bar = page.getByRole('region', { name: 'Selected issues' });
+
+  // A range with Shift, then everything.
+  await rows.nth(0).getByRole('checkbox').click();
+  await rows
+    .nth(2)
+    .getByRole('checkbox')
+    .click({ modifiers: ['Shift'] });
+  await expect(bar).toContainText('3 issues selected');
+  await rows.nth(0).getByRole('checkbox').click();
+  await expect(bar).toContainText('2 issues selected');
+  await choose(page, 'Priority of the selected issues', 'High');
+  await page.getByRole('checkbox', { name: 'Select all issues shown' }).click();
+  await choose(page, 'Assignee of the selected issues', new RegExp(MEMBER.name));
+  await page.getByRole('combobox', { name: 'Labels of the selected issues' }).click();
+  await page.getByLabel('Add new').fill('together');
+  await page.getByLabel('Add new').press('Enter');
+  await page.keyboard.press('Escape');
+  await saved(page);
+  await page.reload();
+  await expect(rows.getByRole('combobox', { name: /^Priority/ }).filter({ hasText: 'High' })).toHaveCount(2);
+  await expect(
+    rows.getByRole('combobox', { name: /^Assignee/ }).filter({ hasText: MEMBER.name }),
+  ).toHaveCount(3);
+
+  // What the rules forbid is named, the rest goes through.
+  await page.goto('/projects/CP?tab=issues&label=together&sort=key');
+  await expect(rows).toHaveCount(3);
+  await page.goto('/projects/CP?tab=issues');
+  await page.getByRole('checkbox', { name: 'Select all issues shown' }).click();
+  await choose(page, 'Epic of the selected issues', 'Billing');
+  await expect(page.getByText(/An epic cannot be part of an epic/)).toBeVisible();
+
+  await page.goto('/projects/CP?tab=issues&q=bulk&sort=key');
+  await page.getByRole('checkbox', { name: 'Select all issues shown' }).click();
+  await bar.getByRole('button', { name: 'Delete' }).click();
+  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+  await expect(dialog).toContainText('Delete 3 issues?');
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('No issues match these filters')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('3 issues restored')).toBeVisible();
+  await expect(rows).toHaveCount(3);
 });
 
 test('logged time shows up in the timesheet and in reports', async ({ page }) => {

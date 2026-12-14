@@ -188,6 +188,8 @@ export function applyIssueChange(
   actor: MemberRecord,
   current: Issue,
   patch: Editable,
+  /** Set when the caller tells people itself, about several issues at once. */
+  quiet?: (event: { type: 'ISSUE_ASSIGNED' | 'STATUS_CHANGED'; recipients: (string | null)[] }) => void,
 ): Issue {
   const project = requireOpenProject(tx, current.projectId);
   const config = getConfig(tx);
@@ -268,9 +270,15 @@ export function applyIssueChange(
     changes,
   });
 
+  const watchers = [next.reporterId, assigneeChanged ? null : next.assigneeId];
+  if (quiet) {
+    if (assigneeChanged) quiet({ type: 'ISSUE_ASSIGNED', recipients: [next.assigneeId] });
+    if (statusChanged) quiet({ type: 'STATUS_CHANGED', recipients: watchers });
+    return next;
+  }
   if (assigneeChanged) notifyAssigned(tx, actor, next);
   if (statusChanged)
-    notify(tx, [next.reporterId, assigneeChanged ? null : next.assigneeId], {
+    notify(tx, watchers, {
       type: 'STATUS_CHANGED',
       title: `${next.key} moved to ${config.statusLabels[next.status]}`,
       detail: next.title,

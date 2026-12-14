@@ -144,6 +144,7 @@ export function MultiSelect<T extends string>({
   variant = 'field',
   className,
   onCreate,
+  summary: fixed,
   ...props
 }: BaseProps<T> & {
   values: readonly T[];
@@ -151,15 +152,18 @@ export function MultiSelect<T extends string>({
   /** Shown before the values in the `filter` variant. */
   label?: string;
   onCreate?: (text: string) => void;
+  /** Replaces the list of chosen values on the button. */
+  summary?: string;
 }) {
   const [draft, setDraft] = useState('');
   const chosen = options.filter((o) => values.includes(o.value));
   const summary =
-    chosen.length === 0
+    fixed ??
+    (chosen.length === 0
       ? null
       : chosen.length <= 2
         ? chosen.map((o) => o.label).join(', ')
-        : `${chosen.length} selected`;
+        : `${chosen.length} selected`);
   const create = () => {
     const text = draft.trim();
     if (text) onCreate?.(text);
@@ -170,7 +174,7 @@ export function MultiSelect<T extends string>({
       <PopoverTrigger
         type="button"
         role="combobox"
-        data-active={variant === 'filter' && chosen.length > 0}
+        data-active={variant === 'filter' && !fixed && chosen.length > 0}
         aria-label={label && (summary ? `${label}: ${summary}` : label)}
         className={cn(triggers[variant], className)}
         {...props}
@@ -204,7 +208,7 @@ export function MultiSelect<T extends string>({
                   className={controlClass}
                 />
               </div>
-            ) : chosen.length > 0 && variant === 'filter' ? (
+            ) : chosen.length > 0 && variant === 'filter' && !fixed ? (
               <button
                 type="button"
                 className="w-full border-t border-line px-3 py-1.5 text-left text-sm text-ink-2 hover:bg-sunken"

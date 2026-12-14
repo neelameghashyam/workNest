@@ -76,32 +76,35 @@ Base path: `/api/v1`. Requests and answers are JSON, except file uploads and dow
 
 Projects and issues can be addressed by id or key.
 
-| Method and path                    | Purpose                                                                                             |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET /projects`                    | All projects with counters                                                                          |
-| `POST /projects`                   | `key` and `name`, optionally the other fields                                                       |
-| `GET /projects/:id`                | One project                                                                                         |
-| `PUT /projects/:id`                | Changes the given fields. `status` archives and restores                                            |
-| `DELETE /projects/:id`             | Archives. Nothing is deleted                                                                        |
-| `GET /issues`                      | List without long texts. Filters below                                                              |
-| `POST /issues`                     | `projectId`, `type`, `title`, optionally the other fields and `attachmentIds`                       |
-| `GET /issues/:id`                  | Everything about one issue                                                                          |
-| `PUT /issues/:id`                  | Changes the given fields                                                                            |
-| `DELETE /issues/:id`               | Moves the issue and what belongs to it to the trash. Returns the trash item                         |
-| `GET /trash`                       | Deleted issues, newest first                                                                        |
-| `POST /trash/:id/restore`          | Brings the issue back. `notes` says what could not be restored exactly                              |
-| `DELETE /trash/:id`                | Owner only. Removes the issue and its files for good                                                |
-| `PATCH /issues/:id/status`         | `status`, optionally `beforeId` and `afterId`: the issues directly above and below the new position |
-| `PATCH /issues/:id/assignee`       | `assigneeId` or `null`                                                                              |
-| `POST /issues/:id/links`           | `type`, `issueId`                                                                                   |
-| `DELETE /issues/:id/links/:linkId` | Removes a link from either side                                                                     |
-| `GET /issues/:id/comments`         | Comments                                                                                            |
-| `POST /issues/:id/comments`        | `body` as rich text                                                                                 |
-| `GET /issues/:id/activity`         | History, newest first                                                                               |
-| `GET /issues/:id/worklogs`         | Time entries                                                                                        |
-| `POST /issues/:id/worklogs`        | `minutes`, `date`, `note`                                                                           |
-| `PUT /comments/:id`                | `body`, `version`                                                                                   |
-| `DELETE /comments/:id`             | Deletes a comment                                                                                   |
+| Method and path                    | Purpose                                                                                                                                                                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /projects`                    | All projects with counters                                                                                                                                                                                                  |
+| `POST /projects`                   | `key` and `name`, optionally the other fields                                                                                                                                                                               |
+| `GET /projects/:id`                | One project                                                                                                                                                                                                                 |
+| `PUT /projects/:id`                | Changes the given fields. `status` archives and restores                                                                                                                                                                    |
+| `DELETE /projects/:id`             | Archives. Nothing is deleted                                                                                                                                                                                                |
+| `GET /issues`                      | List without long texts. Filters below                                                                                                                                                                                      |
+| `POST /issues`                     | `projectId`, `type`, `title`, optionally the other fields and `attachmentIds`                                                                                                                                               |
+| `GET /issues/:id`                  | Everything about one issue                                                                                                                                                                                                  |
+| `PUT /issues/:id`                  | Changes the given fields                                                                                                                                                                                                    |
+| `DELETE /issues/:id`               | Moves the issue and what belongs to it to the trash. Returns the trash item                                                                                                                                                 |
+| `POST /issues/bulk`                | `issueIds` (200 at most) and `change`: `status`, `priority`, `assigneeId`, `sprintId`, `epicId`, `addLabels`, `removeLabels`. One save. Returns `changed` and `skipped` with a reason for each issue that was left as it is |
+| `POST /issues/bulk-delete`         | `issueIds`. Returns `deleted` (trash items) and `skipped`                                                                                                                                                                   |
+| `GET /trash`                       | Deleted issues, newest first                                                                                                                                                                                                |
+| `POST /trash/:id/restore`          | Brings the issue back. `notes` says what could not be restored exactly                                                                                                                                                      |
+| `POST /trash/restore`              | `ids`. Restores several in the given order. Returns `restored` and `skipped`                                                                                                                                                |
+| `DELETE /trash/:id`                | Owner only. Removes the issue and its files for good                                                                                                                                                                        |
+| `PATCH /issues/:id/status`         | `status`, optionally `beforeId` and `afterId`: the issues directly above and below the new position                                                                                                                         |
+| `PATCH /issues/:id/assignee`       | `assigneeId` or `null`                                                                                                                                                                                                      |
+| `POST /issues/:id/links`           | `type`, `issueId`                                                                                                                                                                                                           |
+| `DELETE /issues/:id/links/:linkId` | Removes a link from either side                                                                                                                                                                                             |
+| `GET /issues/:id/comments`         | Comments                                                                                                                                                                                                                    |
+| `POST /issues/:id/comments`        | `body` as rich text                                                                                                                                                                                                         |
+| `GET /issues/:id/activity`         | History, newest first                                                                                                                                                                                                       |
+| `GET /issues/:id/worklogs`         | Time entries                                                                                                                                                                                                                |
+| `POST /issues/:id/worklogs`        | `minutes`, `date`, `note`                                                                                                                                                                                                   |
+| `PUT /comments/:id`                | `body`, `version`                                                                                                                                                                                                           |
+| `DELETE /comments/:id`             | Deletes a comment                                                                                                                                                                                                           |
 
 Filters of `GET /issues`: `projectId`, `status`, `type`, `priority`, `assigneeId`, `label`, `component`, `epicId` (comma separated lists; `assigneeId=none` means unassigned, `epicId=none` means without an epic; an epic is found together with its issues and their subtasks), `sprintId` (`none` means backlog), `parentId`, `overdue`, `open`, `q`, `sort` and `order`.
 

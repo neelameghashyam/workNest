@@ -53,6 +53,10 @@ for (const colorScheme of ['light', 'dark'] as const)
         await page.waitForLoadState('networkidle');
         await scan(path);
       }
+      await page.goto('/projects/CP?tab=issues&group=epic');
+      await page.getByRole('checkbox', { name: 'Select all issues shown' }).click();
+      await expect(page.getByRole('region', { name: 'Selected issues' })).toBeVisible();
+      await scan('selected issues');
       await page.goto('/my-issues?issue=CP-001');
       await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Title' })).toBeVisible();
       await scan('issue panel');

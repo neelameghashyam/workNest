@@ -50,6 +50,7 @@ export function IssueBrowser({
             onSort={(next, direction) => state.set({ sort: next, order: direction })}
             group={state.group}
             projectId={scope.projectId}
+            selectable
           />
         ) : state.active ? (
           <EmptyState
