@@ -21,4 +21,5 @@
 | End-to-end tests, accessibility checks and phone layouts                             | Done                                                       |
 | Trash with 30-day restore                                                            | Done                                                       |
 | Backups with attached files, second copy in another folder                           | Done                                                       |
+| Faster saving: answer after the journal, changes saved together                      | Done                                                       |
 | Docker image, Compose and Caddy configuration, documentation                         | Done, image not built yet because Docker was not available |

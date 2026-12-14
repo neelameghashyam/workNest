@@ -8,7 +8,6 @@ import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { useSession } from '@/features/auth/session';
 import { errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
-import { isDeferred } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { useRestoreBackup, useRestorePreview } from './api';
 
@@ -37,7 +36,7 @@ export function RestoreDialog({ backup, onClose }: { backup: BackupListItem; onC
     if (!confirmed || !data?.valid || !data.meta) return;
     restore.mutate(
       { id: backup.id, confirm: name.trim(), checksum: data.meta.checksum },
-      { onSuccess: onClose, onError: (e) => isDeferred(e) && onClose() },
+      { onSuccess: onClose },
     );
   };
   return (
@@ -66,9 +65,7 @@ export function RestoreDialog({ backup, onClose }: { backup: BackupListItem; onC
         ) : (
           <form onSubmit={submit} className="flex min-h-0 flex-col">
             <DialogBody className="flex flex-col gap-4">
-              {restore.error && !isDeferred(restore.error) && (
-                <Notice tone="danger">{errorMessage(restore.error)}</Notice>
-              )}
+              {restore.error && <Notice tone="danger">{errorMessage(restore.error)}</Notice>}
               <p className="text-sm text-ink-2">
                 The file is complete and undamaged. Restoring it puts the settings back and replaces today’s
                 data as shown below. Current members keep their access, and the activity log keeps everything

@@ -2,7 +2,7 @@ import type { RestoredIssue, TrashItem } from '@worknest/shared';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/lib/api';
 import { plural } from '@/lib/format';
-import { isDeferred, refreshWork } from '@/lib/query';
+import { refreshWork } from '@/lib/query';
 
 export const restoreItem = (id: string) => api.post<RestoredIssue>(`/trash/${id}/restore`);
 
@@ -19,8 +19,7 @@ export function offerUndo(items: TrashItem[]) {
     try {
       for (const { id } of items) reportRestored(await restoreItem(id));
     } catch (error) {
-      if (isDeferred(error)) toast.warning(errorMessage(error));
-      else toast.error(errorMessage(error));
+      toast.error(errorMessage(error));
     }
     void refreshWork();
   };

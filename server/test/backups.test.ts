@@ -185,9 +185,12 @@ describe('backups', () => {
     await create('original');
     const meta = await backup();
     await owner.put('/issues/WORK-001', { title: 'edited', version: 1 });
+    await app.storage.settled();
     app.driver.failWhen((op, target) => op === 'put' && target.startsWith('issues/'));
     const res = await owner.post(`/backups/${meta.id}/restore`, { confirm: 'Acme', checksum: meta.checksum });
-    expect(code(res)).toBe('WRITE_DEFERRED');
+    // The restore is recorded completely, so it counts even though the files could not be written.
+    expect(res.status).toBe(200);
+    await app.storage.settled();
     app.driver.heal();
     const reopened = await createTestApp({ driver: app.driver });
     expect(reopened.storage.all('issues').map((i) => i.title)).toEqual(['original']);

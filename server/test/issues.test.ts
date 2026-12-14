@@ -299,6 +299,7 @@ describe('projects and issues', () => {
       ana,
     );
     expect(issue.attachments[0]).toMatchObject({ fileName: 'shot.png', mimeType: 'image/png' });
+    await app.storage.settled();
     expect(JSON.stringify(app.driver.json('issues', `${issue.id}.json`))).not.toContain('base64');
     const served = await owner.get(`/attachments/${image.body.id}/content`);
     expect(served.headers['content-disposition']).toMatch(/^inline/);

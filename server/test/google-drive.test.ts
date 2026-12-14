@@ -253,6 +253,7 @@ describe('storage service on Google Drive', () => {
     await storage.transact('log', (tx) => {
       for (const id of ['a', 'b', 'c', 'd']) tx.put('worklogs', log(id));
     });
+    await storage.settled();
     expect(fake.inFolder('worklogs')).toHaveLength(4);
     await storage.stop();
     expect(fake.inFolder('system/journal')).toHaveLength(0);

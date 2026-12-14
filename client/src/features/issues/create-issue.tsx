@@ -1,6 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { createIssueSchema, type CreateIssueInput } from '@worknest/shared';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createIssueSchema, type CreateIssueInput, type RichTextDoc } from '@worknest/shared';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { useNavigate } from 'react-router';
@@ -16,7 +25,6 @@ import { Notice } from '@/components/ui/surface';
 import { useConfig } from '@/features/auth/session';
 import { isOpen, useCurrentProject } from '@/features/projects/api';
 import { errorMessage } from '@/lib/api';
-import { isDeferred } from '@/lib/query';
 import { useCreateIssue } from './api';
 import {
   AssigneeSelect,
@@ -35,12 +43,20 @@ type Defaults = Partial<CreateIssueInput>;
 const OpenContext = createContext<(defaults?: Defaults) => void>(() => undefined);
 export const useOpenCreateIssue = () => useContext(OpenContext);
 
-function CreateIssueForm({ defaults, onClose }: { defaults: Defaults; onClose: () => void }) {
+function CreateIssueForm({
+  defaults,
+  problem,
+  onSave,
+  onClose,
+}: {
+  defaults: Defaults;
+  /** Why the issue in `defaults` could not be saved before. */
+  problem: string | undefined;
+  onSave: (input: CreateIssueInput) => void;
+  onClose: () => void;
+}) {
   const { projects = [], project: current } = useCurrentProject();
   const { enabledTypes } = useConfig();
-  const create = useCreateIssue(true);
-  const navigate = useNavigate();
-  const href = useIssueHref();
   const [another, setAnother] = useState(false);
   // A new number gives the next issue an empty editor.
   const [round, setRound] = useState(0);
@@ -76,21 +92,11 @@ function CreateIssueForm({ defaults, onClose }: { defaults: Defaults; onClose: (
   const submit = form.handleSubmit((input) => {
     if (input.type === 'SUBTASK' && !input.parentId)
       return form.setError('parentId', { message: 'A subtask needs a parent issue' });
-    create.mutate(
-      { ...input, sprintId: plannable ? (input.sprintId ?? null) : null },
-      {
-        onSuccess: (issue) => {
-          toast.success(`${issue.key} created`, {
-            action: { label: 'Open', onClick: () => void navigate(href(issue.key)) },
-          });
-          if (!another) return onClose();
-          form.reset({ ...form.getValues(), title: '', description: null, attachmentIds: [] });
-          setRound((n) => n + 1);
-          form.setFocus('title');
-        },
-        onError: (error) => isDeferred(error) && onClose(),
-      },
-    );
+    onSave({ ...input, sprintId: plannable ? (input.sprintId ?? null) : null });
+    if (!another) return onClose();
+    form.reset({ ...form.getValues(), title: '', description: null, attachmentIds: [] });
+    setRound((n) => n + 1);
+    form.setFocus('title');
   });
 
   return (
@@ -98,14 +104,12 @@ function CreateIssueForm({ defaults, onClose }: { defaults: Defaults; onClose: (
       noValidate
       onSubmit={(e) => void submit(e)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !create.isPending) void submit();
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit();
       }}
       className="flex min-h-0 flex-col"
     >
       <DialogBody className="flex flex-col gap-4">
-        {create.error && !isDeferred(create.error) && (
-          <Notice tone="danger">{errorMessage(create.error)}</Notice>
-        )}
+        {problem && round === 0 && <Notice tone="danger">This issue was not saved. {problem}</Notice>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Project" error={errors.projectId?.message}>
             {(props) => (
@@ -157,7 +161,7 @@ function CreateIssueForm({ defaults, onClose }: { defaults: Defaults; onClose: (
           </span>
           <RichTextEditor
             key={round}
-            value={null}
+            value={round === 0 ? ((defaults.description as RichTextDoc | null | undefined) ?? null) : null}
             onChange={(doc) => set('description', doc)}
             label="Description"
             owner={{ projectId: v.projectId }}
@@ -239,7 +243,7 @@ function CreateIssueForm({ defaults, onClose }: { defaults: Defaults; onClose: (
           Create another
         </label>
         <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={create.isPending}>
+        <Button type="submit" variant="primary">
           Create issue
         </Button>
       </DialogFooter>
@@ -260,17 +264,48 @@ const Boxed = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 export function CreateIssueProvider({ children }: { children: ReactNode }) {
-  const [defaults, setDefaults] = useState<Defaults | null>(null);
+  const [form, setForm] = useState<{ defaults: Defaults; problem?: string } | null>(null);
+  const create = useCreateIssue(true);
   const navigate = useNavigate();
+  const href = useIssueHref();
   const { projects } = useCurrentProject();
   const none = projects !== undefined && !projects.some(isOpen);
-  const open = useCallback((next: Defaults = {}) => setDefaults(next), []);
+  const open = useCallback((defaults: Defaults = {}) => setForm({ defaults }), []);
   const value = useMemo(() => open, [open]);
-  const close = () => setDefaults(null);
+  const close = () => setForm(null);
+  const busy = useRef(false);
+  useEffect(() => {
+    busy.current = form !== null;
+  }, [form]);
+  /** The form closes right away. If saving fails, it comes back with everything that was in it. */
+  const save = (input: CreateIssueInput) => {
+    const id = toast.loading(`Saving "${input.title}"`);
+    create.mutateAsync(input).then(
+      (issue) =>
+        toast.success(`${issue.key} created`, {
+          id,
+          action: { label: 'Open', onClick: () => void navigate(href(issue.key)) },
+        }),
+      (error: unknown) => {
+        const failed = { defaults: input, problem: errorMessage(error) };
+        if (!busy.current) {
+          toast.dismiss(id);
+          return setForm(failed);
+        }
+        // Another issue may be half written by now. That one must not be replaced.
+        toast.error(`"${input.title}" was not saved`, {
+          id,
+          duration: Infinity,
+          description: failed.problem,
+          action: { label: 'Open again', onClick: () => setForm(failed) },
+        });
+      },
+    );
+  };
   return (
     <OpenContext value={value}>
       {children}
-      <Dialog open={defaults !== null} onOpenChange={(next) => !next && close()}>
+      <Dialog open={form !== null} onOpenChange={(next) => !next && close()}>
         <DialogContent
           title="New issue"
           className="max-w-3xl"
@@ -293,7 +328,15 @@ export function CreateIssueProvider({ children }: { children: ReactNode }) {
               </DialogFooter>
             </>
           ) : (
-            defaults && projects && <CreateIssueForm defaults={defaults} onClose={close} />
+            form &&
+            projects && (
+              <CreateIssueForm
+                defaults={form.defaults}
+                problem={form.problem}
+                onSave={save}
+                onClose={close}
+              />
+            )
           )}
         </DialogContent>
       </Dialog>

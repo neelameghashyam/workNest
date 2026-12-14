@@ -20,7 +20,6 @@ import { TagInput } from '@/components/ui/tag-input';
 import { useSession } from '@/features/auth/session';
 import { useAssigneeOptions } from '@/features/issues/fields';
 import { ApiError, errorMessage } from '@/lib/api';
-import { isDeferred } from '@/lib/query';
 import { useCreateProject, useUpdateProject } from './api';
 
 /** "Customer portal" → CP, "Website" → WEBS. */
@@ -70,7 +69,6 @@ export function ProjectDialog({
         onClose();
       },
       onError: (error: Error) => {
-        if (isDeferred(error)) return onClose();
         if (error instanceof ApiError && error.fields.key)
           form.setError('key', { message: error.fields.key });
       },
@@ -89,7 +87,7 @@ export function ProjectDialog({
       >
         <form noValidate onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col">
           <DialogBody className="flex flex-col gap-4">
-            {failure && !isDeferred(failure) && <Notice tone="danger">{errorMessage(failure)}</Notice>}
+            {failure && <Notice tone="danger">{errorMessage(failure)}</Notice>}
             <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
               <Field label="Name" error={errors.name?.message}>
                 {(props) => (

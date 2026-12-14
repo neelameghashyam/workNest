@@ -146,8 +146,10 @@ describe('trash', () => {
 
   it('never loses an issue when the move is interrupted', async () => {
     const task = await create();
+    await app.storage.settled();
     app.driver.failWhen((op, target) => op === 'put' && target.startsWith('trash/'));
-    expect(code(await owner.delete(`/issues/${task.id}`))).toBe('WRITE_DEFERRED');
+    await owner.delete(`/issues/${task.id}`).expect(200);
+    await app.storage.settled();
     app.driver.heal();
     const reopened = await createTestApp({ driver: app.driver });
     expect(reopened.storage.all('issues')).toHaveLength(0);

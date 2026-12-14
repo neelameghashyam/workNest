@@ -197,7 +197,8 @@ export const useCreateIssue = (silent = false) =>
     mutationFn: (input: CreateIssueInput) => api.post<IssueDetail>('/issues', input),
     meta: { silent },
     onSuccess: (_issue, { labels }) => refreshLabels(labels),
-    onSettled: () => void refreshWork(),
+    // Counts as saving until the lists show it.
+    onSettled: () => refreshWork(),
   });
 export const useDeleteIssue = () =>
   useMutation({
@@ -242,12 +243,50 @@ export const useComments = (issueId: string) =>
     refetchInterval: poll,
   });
 const refreshComments = (issueId: string) => {
-  void queryClient.invalidateQueries({ queryKey: ['comments', issueId] });
   void refreshWork();
+  return queryClient.invalidateQueries({ queryKey: ['comments', issueId] });
 };
-export const useAddComment = (issueId: string) =>
+
+/** Text of a comment that could not be saved. Kept here, so it survives closing the issue. */
+const unsentKey = (issueId: string) => ['unsent-comment', issueId];
+export const useUnsentComment = (issueId: string) =>
+  useQuery<RichTextDoc | null>({
+    queryKey: unsentKey(issueId),
+    queryFn: () => null,
+    initialData: null,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  }).data;
+export const clearUnsentComment = (issueId: string) => queryClient.setQueryData(unsentKey(issueId), null);
+
+const PENDING = 'pending-';
+export const isPendingComment = (comment: Comment) => comment.id.startsWith(PENDING);
+export const useAddComment = (issueId: string, authorId: string) =>
   useMutation({
     mutationFn: (body: RichTextDoc) => api.post<Comment>(`/issues/${issueId}/comments`, { body }),
+    // Shown at once, marked as not saved yet.
+    onMutate: async (body) => {
+      const queryKey = ['comments', issueId];
+      await queryClient.cancelQueries({ queryKey });
+      clearUnsentComment(issueId);
+      const draft: Comment = {
+        id: PENDING + crypto.randomUUID(),
+        issueId,
+        authorId,
+        body,
+        createdAt: new Date().toISOString(),
+        editedAt: null,
+        version: 0,
+      };
+      queryClient.setQueryData<Comment[]>(queryKey, (list = []) => [...list, draft]);
+      return { id: draft.id };
+    },
+    onError: (_error, body, context) => {
+      queryClient.setQueryData<Comment[]>(['comments', issueId], (list) =>
+        list?.filter((c) => c.id !== context?.id),
+      );
+      queryClient.setQueryData(unsentKey(issueId), body);
+    },
     onSettled: () => refreshComments(issueId),
   });
 export const useEditComment = (issueId: string) =>

@@ -24,18 +24,17 @@ Base path: `/api/v1`. Requests and answers are JSON, except file uploads and dow
 }
 ```
 
-| Status | Codes                                                                                           | Meaning                                                        |
-| ------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 400    | `VALIDATION_FAILED` and rule codes such as `TRANSITION_NOT_ALLOWED`, `PARENT_REQUIRED`          | The request breaks a rule                                      |
-| 401    | `UNAUTHENTICATED`                                                                               | Not signed in, or the session ended                            |
-| 403    | `FORBIDDEN`, `BAD_ORIGIN`, `BAD_CSRF_TOKEN`                                                     | Not allowed                                                    |
-| 404    | `NOT_FOUND`                                                                                     | Does not exist                                                 |
-| 409    | `VERSION_CONFLICT`, `STORAGE_CONFLICT`, `TEAM_FULL`, `KEY_TAKEN`, `PROJECT_ARCHIVED` and others | Does not fit the current state. Reload and decide again        |
-| 413    | `FILE_TOO_LARGE`, `PAYLOAD_TOO_LARGE`                                                           | Over 10 MB for files or 2 MB for JSON                          |
-| 429    | `RATE_LIMITED`                                                                                  | Too many requests                                              |
-| 503    | `STORAGE_UNAVAILABLE`                                                                           | Nothing was saved. Trying again is fine                        |
-| 503    | `WRITES_PAUSED`                                                                                 | An earlier change is being completed. Nothing was saved        |
-| 503    | `WRITE_DEFERRED`                                                                                | **The change is safe and will complete. Do not send it again** |
+| Status | Codes                                                                                           | Meaning                                                 |
+| ------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 400    | `VALIDATION_FAILED` and rule codes such as `TRANSITION_NOT_ALLOWED`, `PARENT_REQUIRED`          | The request breaks a rule                               |
+| 401    | `UNAUTHENTICATED`                                                                               | Not signed in, or the session ended                     |
+| 403    | `FORBIDDEN`, `BAD_ORIGIN`, `BAD_CSRF_TOKEN`                                                     | Not allowed                                             |
+| 404    | `NOT_FOUND`                                                                                     | Does not exist                                          |
+| 409    | `VERSION_CONFLICT`, `STORAGE_CONFLICT`, `TEAM_FULL`, `KEY_TAKEN`, `PROJECT_ARCHIVED` and others | Does not fit the current state. Reload and decide again |
+| 413    | `FILE_TOO_LARGE`, `PAYLOAD_TOO_LARGE`                                                           | Over 10 MB for files or 2 MB for JSON                   |
+| 429    | `RATE_LIMITED`                                                                                  | Too many requests                                       |
+| 503    | `STORAGE_UNAVAILABLE`                                                                           | Nothing was saved. Trying again is fine                 |
+| 503    | `WRITES_PAUSED`                                                                                 | An earlier change is being completed. Nothing was saved |
 
 ## Auth
 

@@ -490,7 +490,6 @@ export async function restoreBackup(
       detail: `Restored ${file.meta.id}. The previous state is in ${safety.id}.`,
     });
   });
-  await ctx.storage.saveIndexes().catch((err: unknown) => ctx.logger.warn({ err }, 'indexes not saved yet'));
   return { safetyBackupId: safety.id };
 }
 

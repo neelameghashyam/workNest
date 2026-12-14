@@ -34,6 +34,57 @@ test('a project gets issues with formatted text that survives a reload', async (
   await expect(page.getByText('Looks good to me')).toBeVisible();
 });
 
+test('nothing that was typed gets lost when saving fails', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/boards?project=CP');
+  const offline = (on: boolean) =>
+    on
+      ? page.route('**/api/v1/issues**', (route) =>
+          route.request().method() === 'POST' ? route.abort() : route.continue(),
+        )
+      : page.unroute('**/api/v1/issues**');
+
+  await offline(true);
+  await page.getByRole('button', { name: 'New issue' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Typed on a train');
+  await dialog.locator('[contenteditable=true]').first().click();
+  await page.keyboard.type('A long explanation');
+  await dialog.getByRole('button', { name: 'Create issue' }).click();
+  await expect(dialog.getByText(/This issue was not saved/)).toBeVisible();
+  await expect(dialog.getByLabel('Title')).toHaveValue('Typed on a train');
+  await expect(dialog.getByText('A long explanation')).toBeVisible();
+  await offline(false);
+  await dialog.getByRole('button', { name: 'Create issue' }).click();
+  await expect(page.getByText('CP-002 created')).toBeVisible();
+
+  await page.goto('/issues/CP-002');
+  await expect(page.getByText('A long explanation')).toBeVisible();
+  await offline(true);
+  await page.getByRole('button', { name: /Add a comment/ }).click();
+  await page.locator('[contenteditable=true]').last().click();
+  await page.keyboard.type('Still on the train');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByText(/cannot be reached/)).toBeVisible();
+  await expect(page.locator('[contenteditable=true]', { hasText: 'Still on the train' })).toBeVisible();
+  await offline(false);
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await saved(page);
+  await page.reload();
+  await expect(page.getByText('Still on the train')).toBeVisible();
+
+  await page.goto('/boards?project=CP');
+  await offline(true);
+  await page.getByRole('button', { name: 'Add issue' }).first().click();
+  await page.getByLabel('Title of the new issue').fill('Quick thought');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Not saved')).toBeVisible();
+  await offline(false);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('link', { name: 'Quick thought' })).toBeVisible();
+  await expect(page.getByText('Saving…')).toHaveCount(0);
+});
+
 test('dragging a card changes the status for everyone', async ({ page, browser }) => {
   await signIn(page, OWNER);
   await page.goto('/boards?project=CP');

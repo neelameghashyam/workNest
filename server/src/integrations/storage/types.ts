@@ -73,18 +73,6 @@ export class StorageUnavailableError extends AppError {
   }
 }
 
-/** The change is safely journaled but not fully applied. It completes by itself; repeating it would duplicate it. */
-export class WriteDeferredError extends AppError {
-  constructor(cause: unknown) {
-    super(
-      503,
-      'WRITE_DEFERRED',
-      'Your change was recorded and will finish automatically once storage recovers. Do not submit it again.',
-    );
-    this.cause = cause;
-  }
-}
-
 export class WritesPausedError extends AppError {
   constructor(cause: unknown) {
     super(
@@ -97,7 +85,8 @@ export class WritesPausedError extends AppError {
 }
 
 export class StorageConflictError extends AppError {
-  constructor(files: string[]) {
+  /** Affected records as `store/id`. */
+  constructor(readonly files: string[]) {
     super(
       409,
       'STORAGE_CONFLICT',
