@@ -34,6 +34,7 @@ const schema = z.object({
   GOOGLE_DRIVE_CLIENT_SECRET: optional,
   GOOGLE_DRIVE_REFRESH_TOKEN: optional,
   GOOGLE_DRIVE_ROOT_NAME: z.string().trim().min(1).default('Worknest'),
+  BACKUP_COPY_DIR: optional,
   SNAPSHOT_INTERVAL_MINUTES: z.coerce.number().min(1).max(1440).default(5),
 });
 
@@ -55,6 +56,8 @@ export interface Env {
   localDataDir: string;
   drive: { clientId: string; clientSecret: string; refreshToken: string; rootName: string } | null;
   snapshotIntervalMs: number;
+  /** Folder outside the storage account that gets a second copy of every backup. */
+  backupCopyDir: string | null;
 }
 
 export class ConfigError extends Error {}
@@ -87,6 +90,8 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     problems.push('SESSION_SECRET must be at least 32 characters');
   if (v.STORAGE_DRIVER === 'google-drive' && !drive)
     problems.push('STORAGE_DRIVER=google-drive needs the three GOOGLE_DRIVE_* credentials');
+  if (v.BACKUP_COPY_DIR && !path.isAbsolute(v.BACKUP_COPY_DIR))
+    problems.push('BACKUP_COPY_DIR must be a full path');
   if (isProduction) {
     if (!appUrl.startsWith('https://')) problems.push('APP_URL must use https in production');
     if (!v.SESSION_SECRET) problems.push('SESSION_SECRET is required in production');
@@ -124,5 +129,6 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     localDataDir: path.resolve(v.LOCAL_DATA_DIR),
     drive,
     snapshotIntervalMs: v.SNAPSHOT_INTERVAL_MINUTES * 60_000,
+    backupCopyDir: v.BACKUP_COPY_DIR ? path.normalize(v.BACKUP_COPY_DIR) : null,
   };
 }

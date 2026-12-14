@@ -20,4 +20,5 @@
 | Google Drive driver, tested against a simulated Drive API                            | Done, needs credentials to go live                         |
 | End-to-end tests, accessibility checks and phone layouts                             | Done                                                       |
 | Trash with 30-day restore                                                            | Done                                                       |
+| Backups with attached files, second copy in another folder                           | Done                                                       |
 | Docker image, Compose and Caddy configuration, documentation                         | Done, image not built yet because Docker was not available |

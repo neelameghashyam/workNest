@@ -1,5 +1,5 @@
 import type { AppContext } from './context';
-import { runDailyBackup } from './modules/backups/backups.service';
+import { runDailyBackup, updateSecondCopy } from './modules/backups/backups.service';
 import { purgeExpiredTrash } from './modules/issues/trash.service';
 import { sendDueReminders } from './modules/notifications/reminders';
 
@@ -13,6 +13,7 @@ export function startScheduler(ctx: AppContext): () => void {
     running = true;
     for (const [name, job] of [
       ['daily backup', runDailyBackup],
+      ['second backup copy', updateSecondCopy],
       ['due date reminders', sendDueReminders],
       ['trash', purgeExpiredTrash],
     ] as const) {

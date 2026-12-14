@@ -23,6 +23,7 @@ async function start() {
     GOOGLE_CLIENT_SECRET: '',
     STORAGE_DRIVER: 'local-disk',
     LOCAL_DATA_DIR: data,
+    BACKUP_COPY_DIR: '',
   });
   await import(pathToFileURL(path.resolve(import.meta.dirname, '../server/dist/main.js')).href);
 }

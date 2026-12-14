@@ -283,6 +283,20 @@ export interface BackupListItem {
   createdAt: string;
   sizeBytes: number;
 }
+/** State of the copy that is kept outside the storage account. */
+export interface BackupCopyStatus {
+  /** Null when no second copy is set up. */
+  folder: string | null;
+  backups: number;
+  /** When the newest backup in the folder was made. */
+  newest: string | null;
+  running: boolean;
+  error: string | null;
+}
+export interface ImportedBackup extends BackupListItem {
+  /** Attached files that were missing in storage and are back now. */
+  filesAdded: number;
+}
 export interface RestorePreview {
   valid: boolean;
   /** Reasons the backup cannot be restored. */

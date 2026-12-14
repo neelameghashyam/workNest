@@ -153,18 +153,21 @@ Members need the permission from the settings to change sprints. Planning issues
 
 All of these are for the owner.
 
-| Method and path                 | Purpose                                                          |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `GET /storage/status`           | Connection, space, queue, record counts and recovery log         |
-| `POST /storage/recover`         | Completes interrupted changes now                                |
-| `POST /storage/rebuild-indexes` | Reads every file again                                           |
-| `GET /backups`                  | List                                                             |
-| `POST /backups`                 | Creates a backup                                                 |
-| `POST /backups/import`          | Form data: `file`, up to 100 MB                                  |
-| `GET /backups/:id/download`     | The file                                                         |
-| `GET /backups/:id/preview`      | Validation result and what a restore would change                |
-| `POST /backups/:id/restore`     | `confirm` (the workspace name) and `checksum` (from the preview) |
-| `DELETE /backups/:id`           | Deletes a backup                                                 |
+| Method and path                 | Purpose                                                            |
+| ------------------------------- | ------------------------------------------------------------------ |
+| `GET /storage/status`           | Connection, space, queue, record counts and recovery log           |
+| `POST /storage/recover`         | Completes interrupted changes now                                  |
+| `POST /storage/rebuild-indexes` | Reads every file again                                             |
+| `GET /backups`                  | List                                                               |
+| `POST /backups`                 | Creates a backup                                                   |
+| `POST /backups/import`          | Form data: `file`. JSON up to 100 MB, or a zip with attached files |
+| `GET /backups/copy`             | State of the second copy                                           |
+| `POST /backups/copy`            | Brings the second copy up to date now                              |
+| `GET /backups/:id/archive`      | Zip with the backup and all attached files                         |
+| `GET /backups/:id/download`     | The file                                                           |
+| `GET /backups/:id/preview`      | Validation result and what a restore would change                  |
+| `POST /backups/:id/restore`     | `confirm` (the workspace name) and `checksum` (from the preview)   |
+| `DELETE /backups/:id`           | Deletes a backup                                                   |
 
 ## Health
 

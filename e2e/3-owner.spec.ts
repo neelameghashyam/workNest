@@ -24,6 +24,22 @@ test('a backup brings back what was changed since', async ({ page }) => {
   await expect(title).toHaveValue('Download an invoice as PDF');
 });
 
+test('a backup can be downloaded with all attached files and added again', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/backups');
+  await expect(page.getByText(/only one copy/)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page
+    .getByRole('button', { name: /^Download backup/ })
+    .first()
+    .click();
+  await page.getByRole('menuitem', { name: /Everything/ }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^worknest-.*\.zip$/);
+  await page.getByLabel('Backup file').setInputFiles(await file.path());
+  await expect(page.getByText(/^Backup added/)).toBeVisible();
+});
+
 test('a file that is not a backup is refused', async ({ page }) => {
   await signIn(page, OWNER);
   await page.goto('/backups');

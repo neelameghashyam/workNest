@@ -52,7 +52,8 @@ async function main() {
     if (!storage.system('workspace') && !env.bootstrapToken)
       logger.warn(`No workspace yet. Open ${env.appUrl}/setup and use the setup code: ${ctx.setupCode}`);
   });
-  server.requestTimeout = 60_000;
+  // Long enough to upload a backup with all attached files over a slow connection.
+  server.requestTimeout = 15 * 60_000;
 
   const stopScheduler = startScheduler(ctx);
 

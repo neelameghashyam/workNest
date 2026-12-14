@@ -26,6 +26,7 @@ Any small virtual server or container host fits. Free offers change, so check th
 | `STORAGE_DRIVER`                                                                     | `google-drive`                                                                                             |
 | `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN` | Client for storing data                                                                                    |
 | `GOOGLE_DRIVE_ROOT_NAME`                                                             | Optional name of the Drive folder, `Worknest` by default                                                   |
+| `BACKUP_COPY_DIR`                                                                    | Optional folder for a second copy of all backups, see [backup-and-restore.md](backup-and-restore.md)       |
 | `SESSION_TTL_DAYS`                                                                   | Optional, 14 by default                                                                                    |
 | `LOG_LEVEL`                                                                          | Optional, `info` by default                                                                                |
 
