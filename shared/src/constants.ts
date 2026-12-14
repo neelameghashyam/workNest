@@ -127,6 +127,21 @@ export const NOTIFICATION_TYPES = [
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
+/** What people can choose to receive by email, and the notifications behind each choice. */
+export const EMAIL_TOPICS = {
+  assigned: ['ISSUE_ASSIGNED'],
+  mentions: ['MENTION'],
+  due: ['DUE_SOON', 'OVERDUE'],
+  comments: ['COMMENT'],
+  status: ['STATUS_CHANGED'],
+  sprints: ['SPRINT_STARTED', 'SPRINT_COMPLETED'],
+  team: ['MEMBER_JOINED'],
+} as const satisfies Record<string, readonly NotificationType[]>;
+export type EmailTopic = keyof typeof EMAIL_TOPICS;
+export const EMAIL_TOPIC_NAMES = Object.keys(EMAIL_TOPICS) as [EmailTopic, ...EmailTopic[]];
+/** Only what someone has to act on. Everything else is in the inbox anyway. */
+export const DEFAULT_EMAIL_TOPICS: readonly EmailTopic[] = ['assigned', 'mentions', 'due'];
+
 /** Deleted issues can be restored for this long. */
 export const TRASH_DAYS = 30;
 

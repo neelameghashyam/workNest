@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { ISSUE_STATUSES, ISSUE_TYPES, LINK_TYPES, PRIORITIES, PROJECT_STATUSES } from './constants';
+import {
+  ISSUE_STATUSES,
+  ISSUE_TYPES,
+  LINK_TYPES,
+  PRIORITIES,
+  PROJECT_STATUSES,
+  EMAIL_TOPIC_NAMES,
+} from './constants';
 import { isValidTimeZone } from './dates';
 import { dateSchema, idSchema } from './records';
 import { richTextSchema } from './richtext';
@@ -162,6 +169,8 @@ export const startSprintSchema = z
   .refine(datesInOrder, datesMessage);
 /** Unfinished issues go to this sprint, or to the backlog when null. */
 export const completeSprintSchema = z.object({ moveUnfinishedTo: idSchema.nullable() });
+
+export const updateEmailSettingsSchema = z.object({ topics: z.array(z.enum(EMAIL_TOPIC_NAMES)).max(20) });
 
 export const updateWorkspaceSchema = z
   .object({ name: name(60), timezone, weekStartsOn: z.union([z.literal(0), z.literal(1)]) })

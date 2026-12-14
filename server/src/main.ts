@@ -5,6 +5,7 @@ import { createApp } from './app';
 import { ConfigError, loadEnv, type Env } from './config/env';
 import type { AppContext } from './context';
 import { GoogleDriveDriver } from './integrations/google-drive/google-drive-driver';
+import { createMailer } from './integrations/mail/mailer';
 import { DriveStorageService } from './integrations/storage/drive-storage-service';
 import { LocalDiskDriver } from './integrations/storage/local-driver';
 import { DriverError, type StorageDriver } from './integrations/storage/types';
@@ -37,6 +38,7 @@ async function main() {
     logger,
     storage,
     clock,
+    mailer: env.mail && createMailer(env.mail),
     identity: env.google
       ? new GoogleIdentityProvider({
           ...env.google,

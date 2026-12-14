@@ -26,7 +26,7 @@ The rules live in `shared/src/permissions.ts`. The web app uses them to hide wha
 ## Inviting someone
 
 1. Open Team and enter the Google email address of the person.
-2. Copy the link and send it yourself. Worknest sends no emails, and the link is shown only once.
+2. Copy the link and send it yourself. Worknest does not email invitations, and the link is shown only once.
 3. The person opens it and signs in with that Google account.
 
 Good to know:

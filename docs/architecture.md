@@ -83,3 +83,9 @@ Every 30 minutes the server checks whether today's backup exists and whether ass
 - Board and backlog moves show immediately and are rolled back when saving fails.
 - Edits carry the version they are based on. If someone else was faster, the server answers `VERSION_CONFLICT` and nothing is overwritten.
 - Pages, charts, the editor and the code highlighter are downloaded only when needed.
+
+## Email
+
+Every two minutes a job looks for notifications that are unread, not emailed yet, between one minute and 24 hours old, and of a kind the person wants. Each person gets one email about all of them. They are marked in the inbox file right after the mail server accepted the message, so a restart repeats nothing and a crash at that exact moment repeats one email at most.
+
+When the mail server does not answer, the job pauses for 2, 4, 8 … up to 60 minutes. When it refuses one address, only that person is paused. Emails name the issue and what happened, and never contain descriptions or comments.

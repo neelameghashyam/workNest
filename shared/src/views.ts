@@ -1,4 +1,4 @@
-import type { IssueStatus, IssueType, LinkType, Priority } from './constants';
+import type { EmailTopic, IssueStatus, IssueType, LinkType, Priority } from './constants';
 import type {
   ActivityEvent,
   AppConfig,
@@ -18,7 +18,7 @@ export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
 
-export type Member = Omit<MemberRecord, 'googleSub'>;
+export type Member = Omit<MemberRecord, 'googleSub' | 'emailTopics'>;
 
 /** A verified Google account that is not a member yet. */
 export interface PendingIdentity {
@@ -125,6 +125,13 @@ export interface IssueDetail extends Issue {
   epic: EpicRef | null;
   commentCount: number;
   loggedMinutes: number;
+}
+
+export interface EmailSettings {
+  /** Whether this server can send email at all. */
+  available: boolean;
+  address: string;
+  topics: EmailTopic[];
 }
 
 export interface TrashItem {

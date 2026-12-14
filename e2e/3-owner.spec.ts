@@ -1,4 +1,4 @@
-import { expect, OWNER, saved, signIn, test, WORKSPACE } from './helpers';
+import { expect, MEMBER, OWNER, saved, signIn, test, WORKSPACE } from './helpers';
 
 test('a backup brings back what was changed since', async ({ page }) => {
   await signIn(page, OWNER);
@@ -53,6 +53,20 @@ test('a file that is not a backup is refused', async ({ page }) => {
   });
   await expect(page.getByText(/not a Worknest backup/)).toBeVisible();
   expect(await rows.count()).toBe(before);
+});
+
+test('a member chooses what comes by email', async ({ page }) => {
+  await signIn(page, MEMBER);
+  await page.goto('/settings?section=notifications');
+  await expect(page.getByText('This server does not send email yet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send a test email' })).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'Mentions' })).toBeChecked();
+  await page.getByRole('switch', { name: 'Comments' }).click();
+  await page.getByRole('switch', { name: 'Due dates' }).click();
+  await saved(page);
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'Comments' })).toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Due dates' })).not.toBeChecked();
 });
 
 test('settings reach every screen', async ({ page }) => {

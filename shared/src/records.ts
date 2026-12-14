@@ -11,6 +11,7 @@ import {
   PROJECT_STATUSES,
   ROLES,
   SPRINT_STATUSES,
+  EMAIL_TOPIC_NAMES,
 } from './constants';
 import type { RichTextDoc } from './richtext';
 
@@ -67,6 +68,8 @@ export const memberSchema = z.object({
   weeklyCapacityMinutes: z.int().min(0),
   joinedAt: timestamp,
   deactivatedAt: timestamp.nullable(),
+  /** Missing until the person changes the defaults. */
+  emailTopics: z.array(z.enum(EMAIL_TOPIC_NAMES)).optional(),
 });
 export type MemberRecord = z.infer<typeof memberSchema>;
 
@@ -270,6 +273,7 @@ export const notificationSchema = z.object({
   actorId: idSchema.nullable(),
   createdAt: timestamp,
   readAt: timestamp.nullable(),
+  mailedAt: timestamp.optional(),
 });
 export type Notification = z.infer<typeof notificationSchema>;
 

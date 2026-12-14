@@ -35,8 +35,21 @@ const schema = z.object({
   GOOGLE_DRIVE_REFRESH_TOKEN: optional,
   GOOGLE_DRIVE_ROOT_NAME: z.string().trim().min(1).default('Worknest'),
   BACKUP_COPY_DIR: optional,
+  SMTP_HOST: optional,
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: optional,
+  SMTP_PASSWORD: optional,
+  MAIL_FROM: optional,
   SNAPSHOT_INTERVAL_MINUTES: z.coerce.number().min(1).max(1440).default(5),
 });
+
+export interface MailConfig {
+  host: string;
+  port: number;
+  /** Null for a mail server that accepts this server without signing in. */
+  login: { user: string; password: string } | null;
+  from: string;
+}
 
 export interface Env {
   nodeEnv: 'development' | 'test' | 'production';
@@ -55,6 +68,7 @@ export interface Env {
   storageDriver: 'local-disk' | 'google-drive';
   localDataDir: string;
   drive: { clientId: string; clientSecret: string; refreshToken: string; rootName: string } | null;
+  mail: MailConfig | null;
   snapshotIntervalMs: number;
   /** Folder outside the storage account that gets a second copy of every backup. */
   backupCopyDir: string | null;
@@ -92,6 +106,10 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     problems.push('STORAGE_DRIVER=google-drive needs the three GOOGLE_DRIVE_* credentials');
   if (v.BACKUP_COPY_DIR && !path.isAbsolute(v.BACKUP_COPY_DIR))
     problems.push('BACKUP_COPY_DIR must be a full path');
+  if (v.SMTP_HOST && !v.MAIL_FROM && !v.SMTP_USER?.includes('@'))
+    problems.push('MAIL_FROM must be set together with SMTP_HOST');
+  if (Boolean(v.SMTP_USER) !== Boolean(v.SMTP_PASSWORD))
+    problems.push('SMTP_USER and SMTP_PASSWORD belong together');
   if (isProduction) {
     if (!appUrl.startsWith('https://')) problems.push('APP_URL must use https in production');
     if (!v.SESSION_SECRET) problems.push('SESSION_SECRET is required in production');
@@ -129,6 +147,14 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     localDataDir: path.resolve(v.LOCAL_DATA_DIR),
     drive,
     snapshotIntervalMs: v.SNAPSHOT_INTERVAL_MINUTES * 60_000,
+    mail: v.SMTP_HOST
+      ? {
+          host: v.SMTP_HOST,
+          port: v.SMTP_PORT,
+          login: v.SMTP_USER && v.SMTP_PASSWORD ? { user: v.SMTP_USER, password: v.SMTP_PASSWORD } : null,
+          from: v.MAIL_FROM ?? v.SMTP_USER!,
+        }
+      : null,
     backupCopyDir: v.BACKUP_COPY_DIR ? path.normalize(v.BACKUP_COPY_DIR) : null,
   };
 }

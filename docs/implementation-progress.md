@@ -23,4 +23,5 @@
 | Backups with attached files, second copy in another folder                           | Done                                                       |
 | Faster saving: answer after the journal, changes saved together                      | Done                                                       |
 | Epics on the board, in lists, filters and their progress                             | Done                                                       |
+| Notifications by email with personal choices                                         | Done                                                       |
 | Docker image, Compose and Caddy configuration, documentation                         | Done, image not built yet because Docker was not available |

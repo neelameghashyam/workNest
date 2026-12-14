@@ -123,18 +123,21 @@ Members need the permission from the settings to change sprints. Planning issues
 
 ## Time, files, history and notifications
 
-| Method and path                 | Purpose                                                                      |
-| ------------------------------- | ---------------------------------------------------------------------------- |
-| `GET /worklogs`                 | Filters `from`, `to`, `projectId`, `memberId`, `issueId`                     |
-| `PUT /worklogs/:id`             | Changes an entry                                                             |
-| `DELETE /worklogs/:id`          | Deletes an entry                                                             |
-| `POST /attachments`             | Form data: `file`, optionally `issueId` or `projectId`                       |
-| `GET /attachments/:id/content`  | The file. Images are shown, everything else downloads; `?download` forces it |
-| `DELETE /attachments/:id`       | Deletes a file                                                               |
-| `GET /activity`                 | Filters `projectId`, `issueId`, `actorId`, `before`, `limit`                 |
-| `GET /notifications`            | Own notifications and the unread count                                       |
-| `PATCH /notifications/:id/read` | Marks one as read                                                            |
-| `POST /notifications/read-all`  | Marks all as read                                                            |
+| Method and path                  | Purpose                                                                                 |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /worklogs`                  | Filters `from`, `to`, `projectId`, `memberId`, `issueId`                                |
+| `PUT /worklogs/:id`              | Changes an entry                                                                        |
+| `DELETE /worklogs/:id`           | Deletes an entry                                                                        |
+| `POST /attachments`              | Form data: `file`, optionally `issueId` or `projectId`                                  |
+| `GET /attachments/:id/content`   | The file. Images are shown, everything else downloads; `?download` forces it            |
+| `DELETE /attachments/:id`        | Deletes a file                                                                          |
+| `GET /activity`                  | Filters `projectId`, `issueId`, `actorId`, `before`, `limit`                            |
+| `GET /notifications`             | Own notifications and the unread count                                                  |
+| `PATCH /notifications/:id/read`  | Marks one as read                                                                       |
+| `POST /notifications/read-all`   | Marks all as read                                                                       |
+| `GET /notifications/email`       | Whether the server can send email, the own address and the chosen topics                |
+| `PUT /notifications/email`       | `topics`: any of `assigned`, `mentions`, `due`, `comments`, `status`, `sprints`, `team` |
+| `POST /notifications/email/test` | Owner only. Sends a test email to the owner. `EMAIL_FAILED` says what went wrong        |
 
 ## Dashboards, calendar, reports and search
 
