@@ -52,6 +52,13 @@ test('an invited person joins once, and nobody joins without an invitation', asy
   await expect(page.getByText(MEMBER.name)).toBeVisible();
 });
 
+test('anyone can read the privacy policy', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Privacy policy' }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
+});
+
 test('members cannot reach what belongs to the owner', async ({ page }) => {
   await page.goto('/login');
   await identify(page, MEMBER);
