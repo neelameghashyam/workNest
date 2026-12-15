@@ -58,6 +58,11 @@ async function main() {
   server.requestTimeout = 15 * 60_000;
 
   const stopScheduler = startScheduler(ctx);
+  if (env.isProduction)
+    for (const minutes of [2, 5])
+      setTimeout(() => {
+        storage.refresh().catch((err: unknown) => logger.warn({ err }, 'storage could not be read again'));
+      }, minutes * 60_000).unref();
 
   let stopping = false;
   const stop = (signal: string) => {

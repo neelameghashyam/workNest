@@ -61,6 +61,38 @@ describe('DriveStorageService', () => {
     expect(driver.inFolder('worklogs')).toHaveLength(0);
   });
 
+  it('picks up what another server saved during an update', async () => {
+    await save(worklog('changed'), worklog('deleted'), worklog('same'));
+    await storage.settled();
+    const next = await open(driver);
+    await save(worklog('changed', 30), worklog('added', 40));
+    await storage.transact('delete', (tx) => tx.delete('worklogs', 'deleted'));
+    await storage.settled();
+    expect(next.get('worklogs', 'added')).toBeUndefined();
+    await next.refresh();
+    const seen = next.all('worklogs').map((w) => `${w.id} ${w.minutes}`);
+    expect(seen.sort()).toEqual(['added 40', 'changed 30', 'same 10']);
+    await next.transact('go on', (tx) => tx.put('worklogs', worklog('changed', 50)));
+    await next.stop();
+    expect(driver.json('worklogs', 'changed.json')).toMatchObject({ data: { minutes: 50 } });
+  });
+
+  it('keeps a saved record that the storage does not list yet', async () => {
+    await save(worklog('old'));
+    await save(worklog('new'));
+    await storage.settled();
+    const list = driver.list.bind(driver);
+    driver.list = async (folder) => (await list(folder)).filter((f) => f.name !== 'new.json');
+    await storage.refresh();
+    driver.list = list;
+    expect(
+      storage
+        .all('worklogs')
+        .map((w) => w.id)
+        .sort(),
+    ).toEqual(['new', 'old']);
+  });
+
   it('saves nothing when the operation throws or the record is invalid', async () => {
     const failing = storage.transact('bad', (tx) => {
       tx.put('worklogs', worklog('a'));

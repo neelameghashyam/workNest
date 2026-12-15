@@ -1,0 +1,41 @@
+# Runs Worknest on Render. See "Option B" in docs/deployment.md.
+services:
+  - type: web
+    name: worknest
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    # Answers only after all data is loaded. Not /health/ready: a problem at Google must not cause restarts.
+    healthCheckPath: /health/live
+    autoDeployTrigger: commit
+    # Leaves time to finish the writes that are already queued.
+    maxShutdownDelaySeconds: 60
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: TRUST_PROXY
+        value: 1
+      - key: AUTH_DEV_LOGIN
+        value: 'false'
+      - key: STORAGE_DRIVER
+        value: google-drive
+      - key: GOOGLE_DRIVE_ROOT_NAME
+        value: Worknest
+      - key: SESSION_SECRET
+        generateValue: true
+      # Render asks for these when the service is created. They never belong in this file.
+      - key: OWNER_EMAIL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_DRIVE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_DRIVE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_DRIVE_REFRESH_TOKEN
+        sync: false
