@@ -9,8 +9,6 @@ services:
     # Answers only after all data is loaded. Not /health/ready: a problem at Google must not cause restarts.
     healthCheckPath: /health/live
     autoDeployTrigger: commit
-    # Leaves time to finish the writes that are already queued.
-    maxShutdownDelaySeconds: 60
     envVars:
       - key: NODE_ENV
         value: production
