@@ -163,6 +163,7 @@ All of these are for the owner.
 | `GET /storage/status`           | Connection, space, queue, record counts and recovery log           |
 | `POST /storage/recover`         | Completes interrupted changes now                                  |
 | `POST /storage/rebuild-indexes` | Reads every file again                                             |
+| `POST /storage/reset`           | `confirm` (the workspace name). Deletes everything for good        |
 | `GET /backups`                  | List                                                               |
 | `POST /backups`                 | Creates a backup                                                   |
 | `POST /backups/import`          | Form data: `file`. JSON up to 100 MB, or a zip with attached files |

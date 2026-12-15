@@ -84,6 +84,12 @@ export class WritesPausedError extends AppError {
   }
 }
 
+export class WorkspaceResetError extends AppError {
+  constructor() {
+    super(409, 'WORKSPACE_RESET', 'The owner has reset Worknest, so this was not saved.');
+  }
+}
+
 export class StorageConflictError extends AppError {
   /** Affected records as `store/id`. */
   constructor(readonly files: string[]) {

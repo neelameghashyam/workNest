@@ -303,6 +303,13 @@ export interface StorageStatus {
   recoveryLog: RecoveryLogEntry[];
 }
 
+export interface ResetResult {
+  /** False when some files are still there. They are deleted as soon as the storage answers again. */
+  complete: boolean;
+  /** Needed to set up the next workspace. */
+  setupCode: string;
+}
+
 export const BACKUP_KINDS = ['MANUAL', 'DAILY', 'PRE_RESTORE'] as const;
 export type BackupKind = (typeof BACKUP_KINDS)[number];
 export interface BackupMeta {

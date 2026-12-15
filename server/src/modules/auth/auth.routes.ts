@@ -12,6 +12,11 @@ import { clearCookie, readCookie, revokeSessions, sendSession, setCookie } from 
 
 const TEN_MINUTES = 600_000;
 
+function sealCookie(ctx: AppContext, res: Response, cookie: string, purpose: string, value: unknown) {
+  const sealed = seal(ctx.env.sessionSecret, purpose, value, TEN_MINUTES, ctx.clock().getTime());
+  setCookie(ctx.env, res, cookie, sealed, TEN_MINUTES);
+}
+
 interface Flow {
   state: string;
   nonce: string;
@@ -34,6 +39,8 @@ export function readPendingIdentity(ctx: AppContext, req: Request): VerifiedIden
   const sealed = readCookie(ctx.env, req, 'pending');
   return unseal(ctx.env.sessionSecret, 'pending-identity', sealed, ctx.clock().getTime());
 }
+export const setPendingIdentity = (ctx: AppContext, res: Response, identity: VerifiedIdentity) =>
+  sealCookie(ctx, res, 'pending', 'pending-identity', identity);
 export const clearPendingIdentity = (ctx: AppContext, res: Response) => clearCookie(ctx.env, res, 'pending');
 
 export function authRouter(ctx: AppContext): Router {
@@ -41,15 +48,6 @@ export function authRouter(ctx: AppContext): Router {
   const { env } = ctx;
   router.use(limiter(env, { limit: 120 }));
   const strict = limiter(env, { limit: 10 });
-
-  const sealCookie = (res: Response, cookie: string, purpose: string, value: unknown) =>
-    setCookie(
-      env,
-      res,
-      cookie,
-      seal(env.sessionSecret, purpose, value, TEN_MINUTES, ctx.clock().getTime()),
-      TEN_MINUTES,
-    );
 
   /**
    * Members get a session. Anyone else gets a ten-minute cookie proving who they are, which is
@@ -62,7 +60,7 @@ export function authRouter(ctx: AppContext): Router {
       sendSession(ctx, res, token);
       return true;
     }
-    sealCookie(res, 'pending', 'pending-identity', identity);
+    setPendingIdentity(ctx, res, identity);
     return false;
   };
 
@@ -74,7 +72,7 @@ export function authRouter(ctx: AppContext): Router {
       codeVerifier: newToken(),
       returnTo: safeReturnTo(req.query.returnTo),
     };
-    sealCookie(res, 'flow', 'oauth-flow', flow);
+    sealCookie(ctx, res, 'flow', 'oauth-flow', flow);
     const codeChallenge = createHash('sha256').update(flow.codeVerifier).digest('base64url');
     res.redirect(ctx.identity.authorizationUrl({ state: flow.state, nonce: flow.nonce, codeChallenge }));
   });

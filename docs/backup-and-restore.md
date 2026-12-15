@@ -66,6 +66,16 @@ If the Drive folder is lost, set up a new workspace with the same Google account
 
 Use the zip with attached files, or the second copy. A JSON file alone does not contain them; the preview then tells you how many are missing.
 
+## Deleting everything
+
+**Storage → Reset** deletes all files Worknest has stored in its Drive folder, including attached files, members and all backups, and leads to the setup page. Nothing goes to the trash of Google Drive, so this cannot be undone. The owner has to type the name of the workspace.
+
+- Download a backup with all attached files first if you may need the data again.
+- If the server stops or Google Drive fails halfway, Worknest deletes the rest by itself. Until then it accepts no changes.
+- Files you put into the folder yourself stay, because Worknest cannot see them. So does the second copy of the backups in `BACKUP_COPY_DIR`.
+- The setup code is filled in for you. If you come back later, take it from `BOOTSTRAP_TOKEN` or the server log.
+- The account in `OWNER_EMAIL` has to be the one that is signed in. Otherwise the reset is refused.
+
 ## Repairing
 
 - **Storage → Rebuild indexes** reads every record again from its file. Use it when something in the Drive was changed or restored by hand.

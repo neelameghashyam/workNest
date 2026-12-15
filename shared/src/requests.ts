@@ -212,6 +212,11 @@ export const updateConfigSchema = z
   })
   .partial();
 
+export const resetWorkspaceSchema = z.object({
+  /** The owner types the workspace name to confirm. */
+  confirm: z.string(),
+});
+
 export const restoreBackupSchema = z.object({
   /** The owner types the workspace name to confirm. */
   confirm: z.string(),

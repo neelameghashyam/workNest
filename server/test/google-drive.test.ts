@@ -268,6 +268,29 @@ describe('storage service on Google Drive', () => {
     await again.stop();
   });
 
+  it('deletes every stored file on a reset, despite hiccups, and keeps the folders in use', async () => {
+    const storage = await open();
+    await storage.transact('log', (tx) => {
+      for (const id of ['a', 'b', 'c', 'd', 'e']) tx.put('worklogs', log(id));
+    });
+    await storage.saveFile('attachments/files', 'a.txt', Buffer.from('hello'), 'text/plain');
+    await storage.saveFile('backups/daily', 'b.json', Buffer.from('{}'), 'application/json');
+    await storage.settled();
+    await storage.saveIndexes();
+    const folders = new Set(ALL_FOLDERS).size + 1;
+    fake.fail((m) => m === 'DELETE', { status: 403, reason: 'userRateLimitExceeded' });
+    fake.fail((m) => m === 'DELETE', { afterEffect: true });
+    expect(await storage.reset()).toBe(true);
+    const left = [...fake.files.values()].filter((f) => !f.mimeType.includes('folder')).map((f) => f.name);
+    expect(left.sort()).toEqual(['schema-version.json', 'storage-manifest.json']);
+    expect(fake.files.size).toBe(folders + 2);
+    await storage.stop();
+    const again = await open();
+    expect(again.all('worklogs')).toEqual([]);
+    expect(fake.files.size).toBe(folders + 2);
+    await again.stop();
+  });
+
   it('confirms nothing while Drive refuses the change', async () => {
     const storage = await open();
     fake.fail(isUpload, { times: 100, status: 403, reason: 'storageQuotaExceeded' });

@@ -29,6 +29,7 @@ import {
   DriverError,
   StorageConflictError,
   StorageUnavailableError,
+  WorkspaceResetError,
   WritesPausedError,
   type DriverAccount,
   type FileMeta,
@@ -69,6 +70,10 @@ export interface StorageOptions {
 const READ_CONCURRENCY = 12;
 const WRITE_CONCURRENCY = 5;
 const MAX_BATCH = 50;
+/** Its presence means that everything else has to be deleted. */
+const RESET_MARKER = 'reset.json';
+/** Files about the storage itself. They hold nothing of the workspace. */
+const OWN_FILES = ['schema-version.json', 'storage-manifest.json'];
 /** Matches no real file, so an index saved meanwhile never passes for up to date. */
 const NOT_WRITTEN_YET = '';
 const toJson = (value: unknown) => Buffer.from(JSON.stringify(value));
@@ -115,6 +120,12 @@ export class DriveStorageService implements ReadStore {
   private pending: { entry: JournalEntry; journalFileId: string } | null = null;
   /** Files that must be gone before the next write: finished journals and creates that may have half succeeded. */
   private readonly leftovers = new Set<string>();
+
+  /** A confirmed reset that still has files to delete. Blocks writes until it completes. */
+  private emptying: { markerId: string; files: Set<string> } | null = null;
+  /** From a reset on, only a change that creates a workspace is accepted, until there is one again. */
+  private wasReset = false;
+  private readonly uploads = new Set<Promise<unknown>>();
 
   private readonly dirty = new Set<StoreName>();
   private readonly indexFiles = new Map<StoreName, string>();
@@ -210,6 +221,8 @@ export class DriveStorageService implements ReadStore {
       const tx: Transaction = new Transaction(previous ?? this, this.clock().toISOString());
       try {
         const value = await change.fn(tx);
+        // Asked for by someone who was still signed in to the previous workspace.
+        if (this.wasReset && !tx.system('workspace')) throw new WorkspaceResetError();
         this.validate(tx.staged);
         accepted.push({ change, value, staged: tx.staged });
       } catch (error) {
@@ -470,6 +483,7 @@ export class DriveStorageService implements ReadStore {
         await this.call(() => this.driver.remove(fileId));
         this.leftovers.delete(fileId);
       }
+      if (this.emptying) await this.empty();
       if (!this.pending) return;
       const { entry, journalFileId } = this.pending;
       // Writing a file that already went through is harmless: same content, same id.
@@ -524,6 +538,7 @@ export class DriveStorageService implements ReadStore {
   async start(): Promise<void> {
     await this.call(() => this.driver.init(ALL_FOLDERS));
     await this.checkSchemaVersion();
+    await this.finishReset();
     const replayed = await this.replayJournal();
     const loaded = await this.loadAll(true);
     this.state = 'READY';
@@ -542,7 +557,7 @@ export class DriveStorageService implements ReadStore {
       this.timers.push(timer);
     };
     every(this.options.recoveryIntervalMs ?? 15_000, async () => {
-      if (this.pending || this.leftovers.size) await this.recover();
+      if (this.pending || this.leftovers.size || this.emptying) await this.recover();
     });
     every(this.options.snapshotIntervalMs ?? 300_000, () => this.saveIndexes());
   }
@@ -569,6 +584,82 @@ export class DriveStorageService implements ReadStore {
       await this.ensureWritable();
       await this.cleanup;
     });
+  }
+
+  // ── Starting over ────────────────────────────────────────────────────────
+
+  /**
+   * Deletes every file Worknest has stored, for good. Files that someone else put into the folders are not
+   * visible to Worknest and stay. Once the marker is saved the reset counts and is completed even after a
+   * crash, so there is never half a workspace. Resolves to false when some files are still to be deleted.
+   */
+  reset(): Promise<boolean> {
+    return this.alone(async () => {
+      await this.ensureWritable();
+      await this.cleanup;
+      let markerId: string | null = null;
+      try {
+        markerId = await this.call(() => this.driver.allocate('system', RESET_MARKER));
+        await this.write(markerId, 'system', RESET_MARKER, toJson({ at: this.clock().toISOString() }));
+      } catch (error) {
+        // It may have arrived although the answer did not, and must not be carried out later.
+        if (markerId) this.leftovers.add(markerId);
+        throw this.unavailable(error, 'reset');
+      }
+      // Files saved a moment ago can be missing from the listings.
+      const files = new Set(this.indexFiles.values());
+      for (const entries of this.cache.values()) {
+        for (const { fileId } of entries.values()) files.add(fileId);
+        entries.clear();
+      }
+      this.derived.clear();
+      this.problems = [];
+      this.wasReset = true;
+      this.emptying = { markerId, files };
+      try {
+        await this.empty();
+        return true;
+      } catch (error) {
+        this.degrade(error);
+        this.logger.error({ err: error }, 'reset is under way, but not all files are deleted');
+        return false;
+      }
+    });
+  }
+
+  /** Completes a reset that was interrupted by a restart. */
+  private async finishReset(): Promise<void> {
+    const markerId = this.singletonFiles.get(RESET_MARKER);
+    // Looked up by itself, because a listing can still show a marker that was already removed.
+    if (!markerId || !(await this.call(() => this.driver.stat(markerId)))) return;
+    this.emptying = { markerId, files: new Set() };
+    await this.empty();
+  }
+
+  /** Can be repeated: a file that is already gone is no problem. The marker goes last. */
+  private async empty(): Promise<void> {
+    const { markerId, files } = this.emptying!;
+    this.dirty.clear();
+    await Promise.allSettled([...this.uploads, this.snapshotRunning]);
+    this.indexFiles.clear();
+    this.dirty.clear();
+    for (const folder of new Set(ALL_FOLDERS))
+      for (const { id } of await this.call(() => this.driver.list(folder))) files.add(id);
+    files.delete(markerId);
+    for (const name of OWN_FILES) files.delete(this.singletonFiles.get(name) ?? '');
+    await mapLimit([...files], WRITE_CONCURRENCY, async (id) => {
+      await this.call(() => this.driver.remove(id));
+      files.delete(id);
+    });
+    await this.call(() => this.driver.remove(markerId));
+    this.singletonFiles.delete(RESET_MARKER);
+    this.emptying = null;
+    this.lastSnapshotAt = null;
+    this.succeeded();
+    this.logger.warn('everything was deleted by a reset');
+    await this.writeManifest().catch((err: unknown) =>
+      this.logger.warn({ err }, 'manifest not updated after the reset'),
+    );
   }
 
   private async checkSchemaVersion(): Promise<void> {
@@ -673,6 +764,8 @@ export class DriveStorageService implements ReadStore {
             ({ id, entry } = await this.load(store, file));
             downloaded++;
           } catch (error) {
+            // Deleted a moment ago and still listed.
+            if (error instanceof DriverError && error.kind === 'not-found') return;
             if (error instanceof DriverError) throw error;
             problems.push(`${folder}/${file.name} could not be read`);
             this.logger.error({ err: error, store, file: file.name }, 'unreadable record skipped');
@@ -805,7 +898,15 @@ export class DriveStorageService implements ReadStore {
 
   // ── Plain files: attachments and backups ─────────────────────────────────
 
-  async saveFile(folder: string, name: string, content: Buffer, mimeType: string): Promise<FileMeta> {
+  saveFile(folder: string, name: string, content: Buffer, mimeType: string): Promise<FileMeta> {
+    if (this.wasReset && !this.system('workspace')) return Promise.reject(new WorkspaceResetError());
+    const upload = this.upload(folder, name, content, mimeType);
+    this.uploads.add(upload);
+    const done = () => this.uploads.delete(upload);
+    upload.then(done, done);
+    return upload;
+  }
+  private async upload(folder: string, name: string, content: Buffer, mimeType: string): Promise<FileMeta> {
     let id: string | null = null;
     try {
       id = await this.call(() => this.driver.allocate(folder, name));
@@ -860,7 +961,7 @@ export class DriveStorageService implements ReadStore {
       ...this.accountCache.value,
       message: this.message ?? (this.problems.length ? this.problems.join('. ') : null),
       queueDepth: this.depth,
-      pendingOperations: this.pending ? 1 : 0,
+      pendingOperations: this.pending || this.emptying ? 1 : 0,
       lastWriteAt: this.lastWriteAt,
       lastSnapshotAt: this.lastSnapshotAt,
       startedAt: this.startedAt,
