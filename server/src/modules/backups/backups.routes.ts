@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import { pipeline } from 'node:stream/promises';
-import { restoreBackupSchema } from '@worknest/shared';
+import { resetWorkspaceSchema, restoreBackupSchema, type ResetResult } from '@worknest/shared';
 import { Router } from 'express';
 import multer from 'multer';
 import type { AppContext } from '../../context';
@@ -9,6 +9,8 @@ import { AppError, badRequest } from '../../lib/errors';
 import { currentMember, param, parse } from '../../lib/http';
 import { requirePermission } from '../../middleware/auth';
 import { limiter } from '../../middleware/security';
+import { setPendingIdentity } from '../auth/auth.routes';
+import { clearCookie } from '../auth/session';
 import { MAX_BACKUP_BYTES } from './archive';
 import {
   createBackup,
@@ -23,6 +25,7 @@ import {
   secondCopyStatus,
   updateSecondCopy,
 } from './backups.service';
+import { resetWorkspace } from './reset.service';
 
 export function backupsRouter(ctx: AppContext): Router {
   const router = Router();
@@ -108,6 +111,16 @@ export function storageRouter(ctx: AppContext): Router {
     const { records } = await ctx.storage.rebuildIndexes();
     await ctx.storage.logRecovery('INDEX_REBUILT', `Read ${records} records from their files`);
     res.json(await ctx.storage.status());
+  });
+  router.post('/reset', limiter(ctx.env, { limit: 5 }), async (req, res) => {
+    const owner = currentMember(req);
+    const complete = await resetWorkspace(ctx, owner, parse(resetWorkspaceSchema, req.body).confirm);
+    clearCookie(ctx.env, res, 'session');
+    // The owner has just proved who they are, so they can go straight on to the setup page.
+    const { googleSub: sub, email, name, avatarUrl } = owner;
+    setPendingIdentity(ctx, res, { sub, email, name, avatarUrl });
+    const result: ResetResult = { complete, setupCode: ctx.setupCode };
+    res.json(result);
   });
   return router;
 }

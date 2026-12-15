@@ -13,6 +13,7 @@ import { api, errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ownZone, timeZones } from '@/lib/time-zones';
 import { enterWorkspace, useAuthStatus } from './session';
+import { SETUP_CODE_KEY } from './setup-code';
 import { SignInOptions } from './sign-in';
 
 function Entrance({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
@@ -83,18 +84,32 @@ export function LoginPage() {
   );
 }
 
+const RESET_NOTES: Record<string, ReactNode> = {
+  done: <Notice tone="ok">Everything was deleted. Worknest is ready to start again.</Notice>,
+  unfinished: (
+    <Notice tone="warn">
+      The storage stopped answering before everything was deleted. Worknest deletes the rest by itself, and
+      you can create a workspace as soon as that is done.
+    </Notice>
+  ),
+};
+
 export function SetupPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [knownCode] = useState(() => sessionStorage.getItem(SETUP_CODE_KEY) ?? '');
+  const note = RESET_NOTES[params.get('reset') ?? ''];
   const status = useAuthStatus();
   const form = useForm({
     resolver: zodResolver(bootstrapSchema),
-    defaultValues: { token: '', workspaceName: '', timezone: ownZone },
+    defaultValues: { token: knownCode, workspaceName: '', timezone: ownZone },
   });
   const create = useMutation({
     mutationFn: (values: { token: string; workspaceName: string; timezone: string }) =>
       api.post('/auth/bootstrap', values),
     meta: { silent: true },
     onSuccess: async () => {
+      sessionStorage.removeItem(SETUP_CODE_KEY);
       await enterWorkspace();
       void navigate('/', { replace: true });
     },
@@ -117,6 +132,7 @@ export function SetupPage() {
         title="Set up Worknest"
         intro="The account you sign in with becomes the owner of this workspace."
       >
+        {note && <div className="mb-4">{note}</div>}
         <SignInOptions returnTo="/setup" onSignedIn={() => void status.refetch()} />
       </Entrance>
     );
@@ -128,13 +144,17 @@ export function SetupPage() {
         className="flex flex-col gap-4"
         onSubmit={(e) => void form.handleSubmit((values) => create.mutate(values))(e)}
       >
-        {create.error && <Notice tone="danger">{errorMessage(create.error)}</Notice>}
+        {create.error ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : note}
         <Field label="Workspace name" error={errors.workspaceName?.message}>
           {(props) => <Input autoFocus maxLength={60} {...props} {...form.register('workspaceName')} />}
         </Field>
         <Field
           label="Setup code"
-          hint="Printed in the server log when Worknest starts for the first time."
+          hint={
+            knownCode
+              ? 'Already filled in for you.'
+              : 'Printed in the server log when Worknest starts for the first time.'
+          }
           error={errors.token?.message}
         >
           {(props) => (

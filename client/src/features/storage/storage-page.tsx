@@ -16,6 +16,7 @@ import {
 import { useSession } from '@/features/auth/session';
 import { formatBytes, formatDateTime, timeAgo } from '@/lib/format';
 import { useStorageAction, useStorageStatus } from './api';
+import { ResetPanel } from './reset-panel';
 
 const DRIVERS: Record<StorageStatus['driver'], string> = {
   'google-drive': 'Google Drive',
@@ -178,6 +179,7 @@ export function Component() {
               <EmptyState compact title="Nothing had to be recovered" />
             )}
           </Panel>
+          <ResetPanel place={DRIVERS[data.driver]} />
         </>
       )}
     </Page>
