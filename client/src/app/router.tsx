@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router';
 import { InvitePage, LoginPage, SetupPage } from '@/features/auth/pages';
+import { PrivacyPage } from '@/features/auth/privacy-page';
 import { AppShell } from './shell';
 import { NotFound, RouteError } from './errors';
 
@@ -7,6 +8,7 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/setup', element: <SetupPage /> },
   { path: '/invite', element: <InvitePage /> },
+  { path: '/privacy', element: <PrivacyPage /> },
   {
     element: <AppShell />,
     hydrateFallbackElement: <></>,

@@ -3,7 +3,7 @@ import { bootstrapSchema, type InvitationPreview } from '@worknest/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { Logo } from '@/components/common/logo';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
@@ -31,6 +31,11 @@ function Entrance({ title, intro, children }: { title: string; intro?: ReactNode
           {intro && <p className="mt-1 text-sm text-ink-2">{intro}</p>}
           <div className="mt-5">{children}</div>
         </div>
+        <p className="mt-4 text-center text-xs">
+          <Link to="/privacy" className="text-ink-2 hover:underline">
+            Privacy policy
+          </Link>
+        </p>
       </div>
     </main>
   );
