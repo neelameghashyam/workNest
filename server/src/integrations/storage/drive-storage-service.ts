@@ -690,11 +690,40 @@ export class DriveStorageService implements ReadStore {
       next.set(store, target);
     }
 
+    await this.keepNewer(next);
     for (const [store, entries] of next) this.cache.set(store, entries);
     stale.forEach((store) => this.dirty.add(store));
     this.problems = problems;
     this.derived.clear();
     return { records, downloaded };
+  }
+
+  /**
+   * What this server knows and the listings do not: a file that was saved a moment ago can be missing from
+   * them or appear in its previous version. Records whose file is really gone are left out.
+   */
+  private async keepNewer(next: Map<StoreName, Map<string, CacheEntry>>): Promise<void> {
+    for (const [store, entries] of this.cache) {
+      const target = next.get(store)!;
+      await mapLimit([...entries], READ_CONCURRENCY, async ([id, entry]) => {
+        const found = target.get(id);
+        if (found && found.seq >= entry.seq) return;
+        if (found || (await this.call(() => this.driver.stat(entry.fileId)))) target.set(id, entry);
+      });
+    }
+  }
+
+  /**
+   * Picks up what another server saved. During an update the host runs the old and the new one side by side
+   * for a moment, and the new one has already loaded its data by then.
+   */
+  refresh(): Promise<void> {
+    return this.alone(async () => {
+      await this.ensureWritable();
+      await this.cleanup;
+      const loaded = await this.loadAll(true);
+      this.logger.info(loaded, 'storage read again');
+    });
   }
 
   /** Drops the cache and the saved indexes and reads every file again. */

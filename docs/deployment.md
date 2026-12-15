@@ -4,7 +4,7 @@ Worknest is one Node.js process that serves the web app and the API. It needs no
 
 ## What the host must offer
 
-- **Exactly one instance.** No autoscaling and no second copy during updates. Choose "recreate" or "stop first" instead of rolling or blue-green updates.
+- **Exactly one instance.** No autoscaling, and no `npm run dev` with the same Drive at the same time. Choose "recreate" or "stop first" for updates if the host offers it. A short overlap is tolerated: the new server reads the storage again two and five minutes after it starts.
 - **A process that keeps running.** Serverless functions do not work. A host that puts idle apps to sleep does, but every wake-up takes longer, and reminders and daily backups wait until then.
 - **HTTPS.** Either the host provides it or a reverse proxy such as Caddy does.
 - **Node.js 22.13 or newer**, or Docker. 512 MB of memory is enough for a normal workspace.
@@ -71,11 +71,26 @@ docker compose -f deploy/compose.yaml --env-file .env logs -f app
 
 To update, get the new code and run the start command again. Compose stops the old container before it starts the new one.
 
-## Option B: a container host
+## Option B: Render
+
+`render.yaml` describes the service, so Render can create it from the GitHub repository and update it after every change to `main`.
+
+1. Stop every other Worknest server that uses the same Drive.
+2. Open `https://render.com/deploy?repo=https://github.com/<owner>/<repository>` and sign in with GitHub.
+3. Enter the values Render asks for. They are the same as in your local `.env`. Render creates `SESSION_SECRET` itself, and `APP_URL` is the address of the service.
+4. Copy the address of the service, such as `https://worknest.onrender.com`. In the Google Cloud console add `https://worknest.onrender.com/api/v1/auth/google/callback` to the redirect URIs of the **Web application** client.
+
+Limits of the free plan (December 2026):
+
+- It sleeps after 15 minutes without visitors, and waking up takes about a minute. Reminders, emails and daily backups wait until then.
+- Ports 25, 465 and 587 are blocked. Email needs a paid plan or a mail service that also accepts `SMTP_PORT=2525`.
+- There is no permanent disk, so `BACKUP_COPY_DIR` is of no use. Download backups instead.
+
+## Option C: another container host
 
 Build from the `Dockerfile` in the main folder, set the variables above as secrets, limit the service to one instance, and use `/health/ready` as the health check. Give the container at least 30 seconds to stop.
 
-## Option C: Node.js without Docker
+## Option D: Node.js without Docker
 
 ```bash
 npm ci

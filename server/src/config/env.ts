@@ -77,7 +77,9 @@ export interface Env {
 export class ConfigError extends Error {}
 
 export function loadEnv(source: Record<string, string | undefined>): Env {
-  const parsed = schema.safeParse(source);
+  // Render tells its services their address, so nobody has to copy it.
+  const address = source.APP_URL || source.RENDER_EXTERNAL_URL;
+  const parsed = schema.safeParse({ ...source, APP_URL: address });
   if (!parsed.success)
     throw new ConfigError(
       `Invalid configuration:\n${parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n')}`,

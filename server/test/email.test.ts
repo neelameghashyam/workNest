@@ -223,6 +223,10 @@ describe('mailer', () => {
   });
 
   it('checks the settings', () => {
+    expect(loadEnv({ RENDER_EXTERNAL_URL: 'https://w.onrender.com' }).appUrl).toBe('https://w.onrender.com');
+    expect(
+      loadEnv({ APP_URL: 'https://own.test', RENDER_EXTERNAL_URL: 'https://w.onrender.com' }).appUrl,
+    ).toBe('https://own.test');
     expect(loadEnv({}).mail).toBeNull();
     const base = { SMTP_HOST: 'smtp.example.com', SMTP_USER: 'me@example.com', SMTP_PASSWORD: 'x' };
     expect(loadEnv(base).mail).toMatchObject({ port: 587, from: 'me@example.com' });
