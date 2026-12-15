@@ -104,8 +104,7 @@ export function attachmentsRouter(ctx: AppContext): Router {
       });
       res.status(201).json(attachment);
     } catch (error) {
-      // A deferred write still completes later and will need the file.
-      if ((error as { code?: string }).code !== 'WRITE_DEFERRED') await ctx.storage.removeFile(stored.id);
+      await ctx.storage.removeFile(stored.id);
       throw error;
     }
   });

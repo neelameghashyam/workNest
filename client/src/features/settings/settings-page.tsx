@@ -8,6 +8,7 @@ import { AccountSection } from './account-section';
 import { DataSection } from './data-section';
 import { GeneralSection } from './general-section';
 import { IssuesSection } from './issues-section';
+import { NotificationsSection } from './notifications-section';
 import { TeamSection } from './team-section';
 import { WorkflowSection } from './workflow-section';
 
@@ -16,9 +17,12 @@ interface Section {
   label: string;
   content: ComponentType;
   ownerOnly?: boolean;
+  /** Everyone changes these for themselves. */
+  personal?: boolean;
 }
 const SECTIONS: Section[] = [
-  { id: 'account', label: 'Your account', content: AccountSection },
+  { id: 'account', label: 'Your account', content: AccountSection, personal: true },
+  { id: 'notifications', label: 'Notifications', content: NotificationsSection, personal: true },
   { id: 'general', label: 'Workspace', content: GeneralSection },
   { id: 'workflow', label: 'Workflow', content: WorkflowSection },
   { id: 'issues', label: 'Types and labels', content: IssuesSection },
@@ -54,7 +58,7 @@ export function Component() {
           </ul>
         </nav>
         <div className="flex max-w-3xl min-w-0 flex-col gap-5">
-          {!isOwner && section.id !== 'account' && (
+          {!isOwner && !section.personal && (
             <Notice>Only the workspace owner can change these settings.</Notice>
           )}
           <section.content key={section.id} />

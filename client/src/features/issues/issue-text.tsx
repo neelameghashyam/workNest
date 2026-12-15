@@ -5,7 +5,6 @@ import { ReadOnlyRichText, RichTextEditor } from '@/components/editor';
 import { Button } from '@/components/ui/button';
 import { Notice } from '@/components/ui/surface';
 import { ApiError, errorMessage } from '@/lib/api';
-import { isDeferred } from '@/lib/query';
 import { useUpdateIssue } from './api';
 
 /** A long text of an issue: shown formatted, edited in place, with checklists that can be ticked directly. */
@@ -39,7 +38,6 @@ export function IssueText({
       { issue: { ...issue, [field]: base }, patch: { [field]: draft } },
       {
         onSuccess: () => setEditing(null),
-        onError: (error) => isDeferred(error) && setEditing(null),
       },
     );
   const conflict = update.error instanceof ApiError && update.error.code === 'VERSION_CONFLICT';
@@ -64,7 +62,7 @@ export function IssueText({
             owner={{ issueId: issue.id }}
             onSubmit={() => save(editing.base)}
           />
-          {update.error && !isDeferred(update.error) && (
+          {update.error && (
             <Notice tone="danger" className="flex flex-wrap items-center justify-between gap-2">
               {errorMessage(update.error)}
               {conflict && (

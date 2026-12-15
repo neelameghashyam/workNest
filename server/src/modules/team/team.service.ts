@@ -23,7 +23,11 @@ import { createSession, revokeSessions } from '../auth/session';
 import { notify } from '../notifications/notifications.service';
 import { getConfig, getWorkspace, workspaceToday } from '../settings/settings.service';
 
-export function toMember({ googleSub: _googleSub, ...member }: MemberRecord): Member {
+export function toMember({
+  googleSub: _googleSub,
+  emailTopics: _emailTopics,
+  ...member
+}: MemberRecord): Member {
   return member;
 }
 

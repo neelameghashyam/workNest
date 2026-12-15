@@ -30,6 +30,7 @@ const COMPARE: Record<Sort, (a: IssueSummary, b: IssueSummary) => number> = {
 };
 const GROUPS: { value: BoardGroup; label: string }[] = [
   { value: 'none', label: 'Nothing' },
+  { value: 'epic', label: 'Epic' },
   { value: 'assignee', label: 'Assignee' },
   { value: 'priority', label: 'Priority' },
 ];

@@ -13,14 +13,14 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { StatusGlyph } from '@/components/common/glyphs';
 import { useConfig } from '@/features/auth/session';
 import { patchCached, useMoveIssue, useUpdateIssue } from '@/features/issues/api';
-import { useGroupIssues, type IssueGroup } from '@/features/issues/group-issues';
+import { epicIdOf, useGroupIssues, type IssueGroup } from '@/features/issues/group-issues';
 import { QuickAdd } from '@/features/issues/quick-add';
 import { useStoredState } from '@/lib/use-stored-state';
 import { cn } from '@/lib/utils';
 import { CardFace, IssueCard } from './issue-card';
 import { announcements, useIssueDnd } from './use-issue-dnd';
 
-export type BoardGroup = 'none' | 'assignee' | 'priority';
+export type BoardGroup = 'none' | 'assignee' | 'priority' | 'epic';
 
 const listId = (lane: string, status: IssueStatus) => `${lane}:${status}`;
 const parse = (id: string) => {
@@ -33,7 +33,9 @@ const laneFields = (group: BoardGroup, lane: string) =>
     ? { assigneeId: lane === 'none' ? null : lane }
     : group === 'priority'
       ? { priority: lane as Priority }
-      : {};
+      : group === 'epic'
+        ? { parentId: lane === 'none' ? null : lane }
+        : {};
 
 const PAGE = 40;
 
@@ -44,6 +46,7 @@ function Column({
   refused,
   readOnly,
   lane,
+  showEpic,
   children,
 }: {
   id: string;
@@ -53,6 +56,7 @@ function Column({
   issues: IssueSummary[];
   refused: boolean;
   readOnly: boolean;
+  showEpic: boolean;
   children?: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id, disabled: readOnly });
@@ -71,7 +75,7 @@ function Column({
       <SortableContext items={shown.map((i) => i.id)} strategy={verticalListSortingStrategy}>
         <ul aria-label={name} className="flex flex-col gap-2">
           {shown.map((issue) => (
-            <IssueCard key={issue.id} issue={issue} disabled={readOnly} />
+            <IssueCard key={issue.id} issue={issue} disabled={readOnly} showEpic={showEpic} />
           ))}
         </ul>
       </SortableContext>
@@ -108,7 +112,7 @@ export function Board({
   const config = useConfig();
   const move = useMoveIssue();
   const update = useUpdateIssue();
-  const groupIssues = useGroupIssues();
+  const groupIssues = useGroupIssues(project.id);
   const [closed, setClosed] = useStoredState<string[]>('board-closed-lanes', []);
   // A sprint rarely holds issues in the backlog status, and an empty first column only takes space.
   const statuses = ISSUE_STATUSES.filter(
@@ -129,9 +133,15 @@ export function Board({
     [issues, group, laneKeys],
   );
 
+  const mayDrop = (issue: IssueSummary, to: string) => {
+    const { lane, status } = parse(to);
+    // Epics stay in their own lane, and subtasks in that of their parent.
+    const fixed = group === 'epic' && (issue.type === 'EPIC' || issue.type === 'SUBTASK');
+    return canTransition(config, issue.status, status) && (!fixed || (epicIdOf(issue) ?? 'none') === lane);
+  };
   const dnd = useIssueDnd({
     lists,
-    canDrop: (issue, to) => canTransition(config, issue.status, parse(to).status),
+    canDrop: mayDrop,
     onDrop: ({ issue, from, to, beforeId, afterId, rank }) => {
       const { lane, status } = parse(to);
       if (!manual && from === to) return;
@@ -205,6 +215,7 @@ export function Board({
                     />
                     {lane.icon} {lane.label}
                     <span className="tnum font-normal text-ink-3">{lane.issues.length}</span>
+                    {lane.note && <span className="tnum text-xs font-normal text-ink-3">{lane.note}</span>}
                   </button>
                 )}
                 {open && (
@@ -219,9 +230,8 @@ export function Board({
                           issues={dnd.itemsOf(id)}
                           readOnly={readOnly}
                           lane={group !== 'none'}
-                          refused={
-                            dnd.dragging !== null && !canTransition(config, dnd.dragging.status, status)
-                          }
+                          refused={dnd.dragging !== null && !mayDrop(dnd.dragging, id)}
+                          showEpic={group !== 'epic'}
                         >
                           {!readOnly && (
                             <QuickAdd
@@ -250,7 +260,11 @@ export function Board({
       </div>
       <DragOverlay dropAnimation={null}>
         {dnd.dragging && (
-          <CardFace issue={dnd.dragging} className="cursor-grabbing border-line-strong shadow-pop" />
+          <CardFace
+            issue={dnd.dragging}
+            showEpic={group !== 'epic'}
+            className="cursor-grabbing border-line-strong shadow-pop"
+          />
         )}
       </DragOverlay>
     </DndContext>

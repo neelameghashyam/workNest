@@ -1,8 +1,11 @@
-import type { NotificationList } from '@worknest/shared';
+import { updateEmailSettingsSchema, type NotificationList } from '@worknest/shared';
 import { Router } from 'express';
 import type { AppContext } from '../../context';
 import { notFound } from '../../lib/errors';
-import { currentMember, param } from '../../lib/http';
+import { currentMember, param, parse } from '../../lib/http';
+import { requirePermission } from '../../middleware/auth';
+import { limiter } from '../../middleware/security';
+import { emailSettings, sendTestEmail, updateEmailTopics } from './email.service';
 
 /** Members only ever see and change their own inbox. */
 export function notificationsRouter(ctx: AppContext): Router {
@@ -15,6 +18,23 @@ export function notificationsRouter(ctx: AppContext): Router {
   router.get('/', (req, res) => {
     res.json(read(currentMember(req).id));
   });
+  router.get('/email', (req, res) => {
+    res.json(emailSettings(ctx, currentMember(req)));
+  });
+  router.put('/email', async (req, res) => {
+    const { topics } = parse(updateEmailSettingsSchema, req.body);
+    res.json(await updateEmailTopics(ctx, currentMember(req), topics));
+  });
+  /** Goes to the owner's own address only. */
+  router.post(
+    '/email/test',
+    requirePermission('workspace.manage'),
+    limiter(ctx.env, { limit: 5 }),
+    async (req, res) => {
+      await sendTestEmail(ctx, currentMember(req));
+      res.json({ ok: true });
+    },
+  );
   router.post('/read-all', async (req, res) => {
     const { id } = currentMember(req);
     await ctx.storage.transact('read notifications', (tx) => {

@@ -14,8 +14,16 @@ import { Tip } from '@/components/ui/menu';
 import { ErrorState, SkeletonRows } from '@/components/ui/surface';
 import { useSession } from '@/features/auth/session';
 import { formatDateTime, timeAgo } from '@/lib/format';
-import { isDeferred } from '@/lib/query';
-import { useAddComment, useComments, useDeleteComment, useEditComment } from './api';
+import { cn } from '@/lib/utils';
+import {
+  clearUnsentComment,
+  isPendingComment,
+  useAddComment,
+  useComments,
+  useDeleteComment,
+  useEditComment,
+  useUnsentComment,
+} from './api';
 
 function CommentForm({
   initial = null,
@@ -65,8 +73,9 @@ function CommentItem({ comment, disabled }: { comment: Comment; disabled: boolea
   const edit = useEditComment(comment.issueId);
   const remove = useDeleteComment(comment.issueId);
   const [editing, setEditing] = useState(false);
+  const pending = isPendingComment(comment);
   return (
-    <li className="flex gap-3">
+    <li className={cn('flex gap-3', pending && 'opacity-60')}>
       <MemberAvatar id={comment.authorId} size="md" tip={false} />
       <div className="min-w-0 flex-1">
         <div className="flex min-h-7 flex-wrap items-center gap-x-2 text-sm">
@@ -75,7 +84,7 @@ function CommentItem({ comment, disabled }: { comment: Comment; disabled: boolea
           </span>
           <Tip content={formatDateTime(comment.createdAt)}>
             <time dateTime={comment.createdAt} className="text-xs text-ink-3">
-              {timeAgo(comment.createdAt)}
+              {pending ? 'Saving…' : timeAgo(comment.createdAt)}
             </time>
           </Tip>
           {comment.editedAt && (
@@ -83,7 +92,7 @@ function CommentItem({ comment, disabled }: { comment: Comment; disabled: boolea
               <span className="text-xs text-ink-3">edited</span>
             </Tip>
           )}
-          {!disabled && !editing && (
+          {!disabled && !editing && !pending && (
             <span className="ml-auto flex gap-3 text-xs text-ink-3">
               {canEditComment(member, comment) && (
                 <button
@@ -120,10 +129,7 @@ function CommentItem({ comment, disabled }: { comment: Comment; disabled: boolea
             onSave={(body) =>
               edit.mutate(
                 { id: comment.id, body, version: comment.version },
-                {
-                  onSuccess: () => setEditing(false),
-                  onError: (error) => isDeferred(error) && setEditing(false),
-                },
+                { onSuccess: () => setEditing(false) },
               )
             }
           />
@@ -138,7 +144,8 @@ function CommentItem({ comment, disabled }: { comment: Comment; disabled: boolea
 export function IssueComments({ issue, disabled }: { issue: IssueDetail; disabled: boolean }) {
   const { member } = useSession();
   const comments = useComments(issue.id);
-  const add = useAddComment(issue.id);
+  const add = useAddComment(issue.id, member.id);
+  const unsent = useUnsentComment(issue.id);
   const [writing, setWriting] = useState(false);
   if (comments.error) return <ErrorState error={comments.error} onRetry={() => void comments.refetch()} />;
   if (!comments.data) return <SkeletonRows rows={2} className="px-0" />;
@@ -155,18 +162,22 @@ export function IssueComments({ issue, disabled }: { issue: IssueDetail; disable
         <div className="flex gap-3">
           <MemberAvatar id={member.id} size="md" tip={false} />
           <div className="min-w-0 flex-1">
-            {writing ? (
+            {writing || unsent ? (
               <CommentForm
+                // A comment that could not be saved comes back into the field.
+                key={unsent ? 'unsent' : 'new'}
+                initial={unsent}
                 issueId={issue.id}
                 action="Comment"
-                busy={add.isPending}
-                onCancel={() => setWriting(false)}
-                onSave={(body) =>
-                  add.mutate(body, {
-                    onSuccess: () => setWriting(false),
-                    onError: (error) => isDeferred(error) && setWriting(false),
-                  })
-                }
+                busy={false}
+                onCancel={() => {
+                  setWriting(false);
+                  clearUnsentComment(issue.id);
+                }}
+                onSave={(body) => {
+                  setWriting(false);
+                  add.mutate(body);
+                }}
               />
             ) : (
               <button

@@ -29,6 +29,7 @@ export const router = createBrowserRouter([
           { path: 'time', lazy: () => import('@/features/worklogs/time-page') },
           { path: 'notifications', lazy: () => import('@/features/notifications/notifications-page') },
           { path: 'activity', lazy: () => import('@/features/activity/activity-page') },
+          { path: 'trash', lazy: () => import('@/features/trash/trash-page') },
           { path: 'settings', lazy: () => import('@/features/settings/settings-page') },
           { path: 'storage', lazy: () => import('@/features/storage/storage-page') },
           { path: 'backups', lazy: () => import('@/features/backups/backups-page') },

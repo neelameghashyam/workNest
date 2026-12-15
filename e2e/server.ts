@@ -23,6 +23,12 @@ async function start() {
     GOOGLE_CLIENT_SECRET: '',
     STORAGE_DRIVER: 'local-disk',
     LOCAL_DATA_DIR: data,
+    BACKUP_COPY_DIR: '',
+    // Never a real mail server, whatever the .env of this computer says.
+    SMTP_HOST: '',
+    SMTP_USER: '',
+    SMTP_PASSWORD: '',
+    MAIL_FROM: '',
   });
   await import(pathToFileURL(path.resolve(import.meta.dirname, '../server/dist/main.js')).href);
 }

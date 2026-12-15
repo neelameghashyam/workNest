@@ -8,6 +8,7 @@ import { useProject } from '@/features/projects/api';
 import { useSprints } from '@/features/sprints/api';
 import { useDebounced } from '@/lib/use-debounced';
 import { cn } from '@/lib/utils';
+import { useEpics } from './api';
 import { useAssigneeOptions, usePriorityOptions, useStatusOptions, useTypeOptions } from './fields';
 import type { IssueFilterState, ListFilter } from './use-issue-filters';
 
@@ -50,6 +51,7 @@ export function IssueFilterBar({
   const { labels } = useConfig();
   const { data: project } = useProject(projectId);
   const { data: sprints = [] } = useSprints(projectId);
+  const { data: epics = [] } = useEpics(projectId);
   const statuses = useStatusOptions();
   const types = useTypeOptions();
   const priorities = usePriorityOptions();
@@ -59,6 +61,17 @@ export function IssueFilterBar({
     { name: 'assignee', label: 'Assignee', options: people },
     { name: 'priority', label: 'Priority', options: priorities },
     { name: 'type', label: 'Type', options: types },
+    {
+      name: 'epic',
+      label: 'Epic',
+      options: epics.length
+        ? [
+            ...epics.filter((e) => e.status !== 'DONE'),
+            ...epics.filter((e) => e.status === 'DONE'),
+            { id: 'none', title: 'No epic' },
+          ].map((e) => ({ value: e.id, label: e.title }))
+        : [],
+    },
     { name: 'label', label: 'Label', options: labels.map((l) => ({ value: l, label: l })) },
     {
       name: 'component',

@@ -11,14 +11,13 @@ import { Select } from '@/components/ui/select';
 import { Notice } from '@/components/ui/surface';
 import { errorMessage } from '@/lib/api';
 import { plural } from '@/lib/format';
-import { isDeferred } from '@/lib/query';
 import { useCompleteSprint, useSaveSprint, useSprints, useStartSprint } from './api';
 
 /** Two weeks, counting the first day. */
 const LENGTH = 13;
 
 const Failure = ({ error }: { error: Error | null }) =>
-  error && !isDeferred(error) ? <Notice tone="danger">{errorMessage(error)}</Notice> : null;
+  error ? <Notice tone="danger">{errorMessage(error)}</Notice> : null;
 
 /** "Sprint 4" is followed by "Sprint 5". */
 export function nextSprintName(sprints: Pick<SprintView, 'name'>[]): string {
@@ -55,7 +54,7 @@ export function SprintDialog({
         startDate,
         endDate,
       },
-      { onSuccess: onClose, onError: (error) => isDeferred(error) && onClose() },
+      { onSuccess: onClose },
     );
   };
   return (
@@ -147,7 +146,6 @@ export function StartSprintDialog({ sprint, onClose }: { sprint: SprintView; onC
           toast.success(`${sprint.name} started`);
           onClose();
         },
-        onError: (error) => isDeferred(error) && onClose(),
       },
     );
   };
@@ -209,7 +207,6 @@ export function CompleteSprintDialog({ sprint, onClose }: { sprint: SprintView; 
           toast.success(`${sprint.name} completed`);
           onClose();
         },
-        onError: (error) => isDeferred(error) && onClose(),
       },
     );
   };

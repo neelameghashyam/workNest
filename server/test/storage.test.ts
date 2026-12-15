@@ -85,6 +85,121 @@ describe('DriveStorageService', () => {
     expect(storage.get('worklogs', 'a')!.minutes).toBe(26);
   });
 
+  it('saves changes that arrive together in one go, without letting one harm another', async () => {
+    await save(worklog('warm-up'));
+    await storage.settled();
+    driver.calls.length = 0;
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        code(
+          storage.transact('add', (tx) => {
+            // Everyone sees what was added before, as if they had run alone.
+            tx.put('worklogs', worklog(`w${i}`, tx.all('worklogs').length));
+            if (i === 7) throw new Error('refused');
+            if (i === 9) tx.put('worklogs', { ...worklog('bad'), minutes: -1 });
+          }),
+        ),
+      ),
+    );
+    expect(results.filter((r) => r === 'ok')).toHaveLength(18);
+    expect(results[7]).toBe('refused');
+    expect(results[9]).toMatch(/invalid worklogs/);
+    await storage.settled();
+    const journals = driver.calls.filter((c) => c.operation === 'put' && c.target.includes('journal'));
+    expect(journals.length).toBeLessThanOrEqual(2);
+    const restarted = await open(driver);
+    const minutes = restarted.all('worklogs').map((w) => w.minutes);
+    expect(minutes).toHaveLength(19);
+    const expected = [10, ...Array.from({ length: 18 }, (_, i) => i + 1)];
+    expect(minutes.sort()).toEqual(expected.sort());
+    await restarted.stop();
+  });
+
+  it('fails only the change that touches a file edited outside the app', async () => {
+    await save(worklog('a', 1), worklog('b', 1));
+    await storage.settled();
+    driver.tamper('worklogs', 'b.json', (e: { data: Worklog }) => ({
+      ...e,
+      data: { ...e.data, minutes: 77 },
+    }));
+    const results = await Promise.all([
+      code(save(worklog('first', 1))),
+      code(save(worklog('a', 2))),
+      code(save(worklog('b', 2))),
+      code(save(worklog('c', 2))),
+    ]);
+    expect(results).toEqual(['ok', 'ok', 'STORAGE_CONFLICT', 'ok']);
+    expect(storage.get('worklogs', 'b')!.minutes).toBe(77);
+    await storage.settled();
+    expect(driver.inFolder('system/journal')).toHaveLength(0);
+  });
+
+  it('answers before the files are written', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const put = driver.put.bind(driver);
+    driver.put = async (file) => {
+      if (file.folder === 'worklogs') await gate;
+      return put(file);
+    };
+    await save(worklog('a'), worklog('b'));
+    expect(storage.all('worklogs')).toHaveLength(2);
+    expect(driver.inFolder('worklogs')).toHaveLength(0);
+    expect(driver.inFolder('system/journal')).toHaveLength(1);
+    release();
+    await storage.settled();
+    expect(driver.inFolder('worklogs')).toHaveLength(2);
+  });
+
+  it('is all or nothing and never loses a confirmed change, wherever the server stops', async () => {
+    for (let calls = 0; calls < 40; calls++) {
+      const before = new MemoryDriver();
+      const running = await open(before);
+      await running.transact('start', (tx) => {
+        tx.put('worklogs', worklog('a', 1));
+        tx.put('worklogs', worklog('b', 1));
+      });
+      await running.settled();
+      // From a certain call on, nothing reaches storage any more.
+      let left = calls;
+      before.failWhen(() => left-- <= 0);
+      const first = code(
+        running.transact('first', (tx) => {
+          tx.put('worklogs', worklog('a', 2));
+          tx.delete('worklogs', 'b');
+          tx.put('worklogs', worklog('c', 2));
+        }),
+      );
+      const second = code(
+        running.transact('second', (tx) => {
+          const a = tx.get('worklogs', 'a')!;
+          tx.put('worklogs', { ...a, minutes: a.minutes + 10 });
+          tx.put('worklogs', worklog('d', 2));
+        }),
+      );
+      const outcome = [await first, await second];
+      await running.settled();
+
+      const after = new MemoryDriver();
+      for (const [id, file] of before.files) after.files.set(id, { ...file });
+      const restarted = await open(after);
+      const state = Object.fromEntries(restarted.all('worklogs').map((w) => [w.id, w.minutes]));
+      const allowed = [
+        { a: 1, b: 1 },
+        { a: 2, c: 2 },
+        { a: 11, b: 1, d: 2 },
+        { a: 12, c: 2, d: 2 },
+      ];
+      expect(allowed).toContainEqual(state);
+      if (outcome[0] === 'ok') expect(state).toMatchObject({ c: 2 });
+      if (outcome[1] === 'ok') expect(state).toMatchObject({ d: 2 });
+      expect(after.inFolder('system/journal')).toHaveLength(0);
+      await restarted.stop();
+      before.heal();
+      await running.stop();
+    }
+  });
+
   it('journals operations that touch several files and cleans up afterwards', async () => {
     await save(worklog('a'), worklog('b'));
     await storage.recover();
@@ -138,7 +253,11 @@ describe('DriveStorageService', () => {
 
   it('blocks writes after a partial failure, then rolls it forward', async () => {
     driver.failWhen((op, t) => op === 'put' && t === 'worklogs/b.json');
-    expect(await code(save(worklog('a'), worklog('b')))).toBe('WRITE_DEFERRED');
+    // Confirmed, because the journal has everything. The files follow once storage works again.
+    expect(await code(save(worklog('a'), worklog('b')))).toBe('ok');
+    await storage.settled();
+    expect(storage.all('worklogs')).toHaveLength(2);
+    expect(storage.currentState).toBe('DEGRADED');
     expect((await storage.status()).pendingOperations).toBe(1);
     expect(await code(save(worklog('c')))).toBe('WRITES_PAUSED');
     driver.heal();
@@ -160,7 +279,8 @@ describe('DriveStorageService', () => {
       tx.put('worklogs', worklog('b'));
       tx.delete('worklogs', 'old');
     });
-    expect(await code(interrupted)).toBe('WRITE_DEFERRED');
+    expect(await code(interrupted)).toBe('ok');
+    await storage.settled();
     driver.heal();
     const restarted = await open(driver);
     expect(

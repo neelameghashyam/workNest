@@ -26,6 +26,8 @@ Any small virtual server or container host fits. Free offers change, so check th
 | `STORAGE_DRIVER`                                                                     | `google-drive`                                                                                             |
 | `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN` | Client for storing data                                                                                    |
 | `GOOGLE_DRIVE_ROOT_NAME`                                                             | Optional name of the Drive folder, `Worknest` by default                                                   |
+| `BACKUP_COPY_DIR`                                                                    | Optional folder for a second copy of all backups, see [backup-and-restore.md](backup-and-restore.md)       |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`                  | Optional mail account for notifications, see below                                                         |
 | `SESSION_TTL_DAYS`                                                                   | Optional, 14 by default                                                                                    |
 | `LOG_LEVEL`                                                                          | Optional, `info` by default                                                                                |
 
@@ -36,6 +38,20 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 
 In production the server checks all of this when it starts. It stops with a list of what is missing, and it also stops if `APP_URL` is not `https`, if the development sign-in is on or if data would go to the local disk.
+
+## Email
+
+Worknest sends notifications by email when `SMTP_HOST` is set. Any mail account that allows SMTP works:
+
+| Variable                     | Value                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `SMTP_HOST`, `SMTP_PORT`     | Mail server. Port 587 by default, 465 also works                                      |
+| `SMTP_USER`, `SMTP_PASSWORD` | Account. Gmail needs an app password (Google account → Security)                      |
+| `MAIL_FROM`                  | Sender, such as `Worknest <worknest@example.com>`. Optional if the user is an address |
+
+Restart the server, then open Settings → Notifications and press "Send a test email". The connection is always encrypted when a password is used.
+
+Links in the emails start with `APP_URL`. While that is `localhost`, they only work on the computer that runs Worknest.
 
 ## Option A: a server with Docker
 

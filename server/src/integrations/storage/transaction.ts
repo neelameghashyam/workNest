@@ -49,6 +49,15 @@ export class Transaction implements ReadStore {
     return value;
   }
 
+  /** Runs one part of the operation. When it throws, nothing of that part stays, and the rest can go on. */
+  part<T>(work: (tx: Transaction) => T): T {
+    const inner = new Transaction(this, this.now);
+    const result = work(inner);
+    for (const [store, changes] of inner.staged)
+      for (const [id, change] of changes) this.stage(store, id, change);
+    return result;
+  }
+
   private stage(store: StoreName, id: string, change: { value: unknown } | null) {
     let changes = this.staged.get(store);
     if (!changes) this.staged.set(store, (changes = new Map()));

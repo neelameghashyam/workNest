@@ -10,7 +10,6 @@ import { Select } from '@/components/ui/select';
 import { Notice } from '@/components/ui/surface';
 import { useIssues } from '@/features/issues/api';
 import { errorMessage } from '@/lib/api';
-import { isDeferred } from '@/lib/query';
 import { useSaveWorklog } from './api';
 
 /** Logs time, or changes an entry. Without an issue the person picks one. */
@@ -47,7 +46,7 @@ export function WorklogDialog({
     if (timeError || !issueId || minutes === null) return;
     save.mutate(
       { ...(entry ? { id: entry.id } : {}), issueId, minutes, date: day, note },
-      { onSuccess: onClose, onError: (error) => isDeferred(error) && onClose() },
+      { onSuccess: onClose },
     );
   };
   return (
@@ -57,7 +56,7 @@ export function WorklogDialog({
       >
         <form noValidate onSubmit={submit} className="flex min-h-0 flex-col">
           <DialogBody className="grid grid-cols-2 gap-4">
-            {save.error && !isDeferred(save.error) && (
+            {save.error && (
               <Notice tone="danger" className="col-span-2">
                 {errorMessage(save.error)}
               </Notice>

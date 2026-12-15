@@ -11,6 +11,7 @@ import {
   PROJECT_STATUSES,
   ROLES,
   SPRINT_STATUSES,
+  EMAIL_TOPIC_NAMES,
 } from './constants';
 import type { RichTextDoc } from './richtext';
 
@@ -67,6 +68,8 @@ export const memberSchema = z.object({
   weeklyCapacityMinutes: z.int().min(0),
   joinedAt: timestamp,
   deactivatedAt: timestamp.nullable(),
+  /** Missing until the person changes the defaults. */
+  emailTopics: z.array(z.enum(EMAIL_TOPIC_NAMES)).optional(),
 });
 export type MemberRecord = z.infer<typeof memberSchema>;
 
@@ -219,6 +222,23 @@ export const attachmentSchema = z.object({
 });
 export type Attachment = z.infer<typeof attachmentSchema>;
 
+/** One deletion: the issue, its subtasks and everything that belonged to them, so all of it can come back. */
+export const trashSchema = z.object({
+  id: idSchema,
+  issueId: idSchema,
+  deletedAt: timestamp,
+  deletedBy: idSchema,
+  issues: z.array(issueSchema).min(1),
+  comments: z.array(commentSchema),
+  worklogs: z.array(worklogSchema),
+  attachments: z.array(attachmentSchema),
+  /** Links that other issues had to the deleted ones. */
+  inboundLinks: z.array(z.object({ from: idSchema, link: issueLinkSchema })),
+  /** Issues that lost their parent by this deletion. */
+  detached: z.array(z.object({ issueId: idSchema, parentId: idSchema })),
+});
+export type TrashRecord = z.infer<typeof trashSchema>;
+
 export const fieldChangeSchema = z.object({
   field: z.string(),
   from: z.string().nullable(),
@@ -253,6 +273,7 @@ export const notificationSchema = z.object({
   actorId: idSchema.nullable(),
   createdAt: timestamp,
   readAt: timestamp.nullable(),
+  mailedAt: timestamp.optional(),
 });
 export type Notification = z.infer<typeof notificationSchema>;
 
@@ -297,6 +318,7 @@ export interface RecordTypes {
   activity: ActivitySegment;
   notifications: Inbox;
   attachments: Attachment;
+  trash: TrashRecord;
   sessions: SessionRecord;
   recoveryLog: RecoveryLogEntry;
 }
@@ -313,6 +335,7 @@ export const RECORD_SCHEMAS: { [K in CollectionName]: z.ZodType<RecordTypes[K]> 
   activity: activitySegmentSchema,
   notifications: inboxSchema,
   attachments: attachmentSchema,
+  trash: trashSchema,
   sessions: sessionSchema,
   recoveryLog: recoveryLogSchema,
 };

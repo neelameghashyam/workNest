@@ -13,6 +13,7 @@ import {
   Kanban,
   Repeat,
   Settings,
+  Trash2,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -55,6 +56,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
   {
     label: 'Administration',
     items: [
+      { to: '/trash', label: 'Trash', icon: Trash2 },
       { to: '/settings', label: 'Settings', icon: Settings },
       { to: '/storage', label: 'Storage', icon: Database, ownerOnly: true },
       { to: '/backups', label: 'Backups', icon: Archive, ownerOnly: true },

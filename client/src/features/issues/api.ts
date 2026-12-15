@@ -1,8 +1,13 @@
+import { canTransition } from '@worknest/shared';
 import type {
   ActivityEvent,
   Attachment,
+  BulkDeleteResult,
+  BulkUpdateInput,
+  BulkUpdateResult,
   Comment,
   CreateIssueInput,
+  EpicRef,
   Issue,
   IssueDetail,
   IssueSummary,
@@ -10,10 +15,16 @@ import type {
   MoveIssueInput,
   PlanIssuesInput,
   RichTextDoc,
+  SessionInfo,
+  SkippedIssue,
+  TrashItem,
   UpdateIssueInput,
 } from '@worknest/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
+import { plural } from '@/lib/format';
+import { offerUndo } from '@/features/trash/undo';
 import { poll, queryClient, refreshWork } from '@/lib/query';
 
 export interface IssueFilters {
@@ -24,6 +35,7 @@ export interface IssueFilters {
   assigneeId?: string[];
   label?: string[];
   component?: string[];
+  epicId?: string[];
   sprintId?: string;
   parentId?: string;
   overdue?: boolean;
@@ -46,6 +58,9 @@ export const useIssues = (filters: IssueFilters, enabled = true) =>
         : undefined,
   });
 
+/** Epics with their progress, of one project or of all open ones. */
+export const useEpics = (projectId?: string) => useIssues({ projectId, type: ['EPIC'], sort: 'rank' });
+
 const detailKey = (key: string) => ['issue', key.toUpperCase()];
 export const useIssue = (key: string) =>
   useQuery({
@@ -59,11 +74,25 @@ export const useIssue = (key: string) =>
 type Fields = Partial<Issue>;
 export type IssueLike = Pick<Issue, 'id' | 'key' | 'version'> & Fields;
 
+function cachedEpic(id: string | null): EpicRef | null {
+  for (const [, list] of queryClient.getQueriesData<IssueSummary[]>({ queryKey: ['issues'] })) {
+    const epic = list?.find((i) => i.id === id && i.type === 'EPIC');
+    if (epic) return { id: epic.id, key: epic.key, title: epic.title };
+  }
+  return null;
+}
+
 /** Shows a change in every list before the server has confirmed it. */
 export function patchCached(id: string, patch: Fields) {
-  queryClient.setQueriesData<IssueSummary[]>({ queryKey: ['issues'] }, (list) =>
-    list?.some((i) => i.id === id) ? list.map((i) => (i.id === id ? { ...i, ...patch } : i)) : list,
-  );
+  const epic = patch.parentId === undefined ? null : cachedEpic(patch.parentId);
+  // Subtasks move to another epic together with their parent.
+  const apply = (i: IssueSummary): IssueSummary =>
+    i.id === id
+      ? { ...i, ...patch, ...(patch.parentId === undefined || i.type === 'SUBTASK' ? {} : { epic }) }
+      : patch.parentId !== undefined && i.type === 'SUBTASK' && i.parentId === id
+        ? { ...i, epic }
+        : i;
+  queryClient.setQueriesData<IssueSummary[]>({ queryKey: ['issues'] }, (list) => list?.map(apply));
   queryClient.setQueriesData<IssueDetail>({ queryKey: ['issue'] }, (issue) =>
     issue?.id === id ? { ...issue, ...patch } : issue,
   );
@@ -195,12 +224,14 @@ export const useCreateIssue = (silent = false) =>
     mutationFn: (input: CreateIssueInput) => api.post<IssueDetail>('/issues', input),
     meta: { silent },
     onSuccess: (_issue, { labels }) => refreshLabels(labels),
-    onSettled: () => void refreshWork(),
+    // Counts as saving until the lists show it.
+    onSettled: () => refreshWork(),
   });
 export const useDeleteIssue = () =>
   useMutation({
-    mutationFn: (issue: IssueLike) => api.delete(`/issues/${issue.id}`),
-    onSuccess: (_result, issue) => {
+    mutationFn: (issue: IssueLike) => api.delete<TrashItem>(`/issues/${issue.id}`),
+    onSuccess: (item, issue) => {
+      offerUndo([item]);
       queryClient.removeQueries({ queryKey: detailKey(issue.key) });
       void refreshWork();
     },
@@ -215,6 +246,65 @@ export const usePlanIssues = () =>
       for (const id of issueIds) patchCached(id, { sprintId, ...(rank === undefined ? {} : { rank }) });
     },
     onSettled: settle,
+  });
+
+/** Says which issues were left as they are, grouped by reason. */
+function reportSkipped(skipped: SkippedIssue[], changed: number, verb: string) {
+  if (!skipped.length) return;
+  const reasons = [...Map.groupBy(skipped, (s) => s.reason)].map(([reason, issues]) => {
+    const keys = issues.map((s) => s.key ?? 'A deleted issue');
+    const more = keys.length > 6 ? ` and ${keys.length - 6} more` : '';
+    return `${keys.slice(0, 6).join(', ')}${more}: ${reason}.`;
+  });
+  toast.warning(`${plural(changed, 'issue')} ${verb}, ${skipped.length} not`, {
+    description: reasons.join(' '),
+    duration: 15_000,
+    closeButton: true,
+  });
+}
+
+interface BulkChange {
+  issues: IssueSummary[];
+  change: BulkUpdateInput['change'];
+}
+/** What the change means for one issue, as far as it is certain before the server has checked it. */
+function expected(issue: IssueSummary, change: BulkChange['change']): Fields {
+  const plannable = issue.type !== 'EPIC' && issue.type !== 'SUBTASK';
+  const { sprintId, epicId, addLabels, removeLabels, status, ...rest } = change;
+  const config = queryClient.getQueryData<SessionInfo>(['session'])?.config;
+  const fields: Fields = { ...(rest as Fields) };
+  if (status && config && canTransition(config, issue.status, status)) fields.status = status;
+  if (plannable && sprintId !== undefined) fields.sprintId = sprintId;
+  if (plannable && epicId !== undefined) fields.parentId = epicId;
+  if (addLabels ?? removeLabels)
+    fields.labels = [...new Set([...issue.labels, ...(addLabels ?? [])])].filter(
+      (l) => !removeLabels?.includes(l),
+    );
+  return fields;
+}
+export const useBulkUpdate = () =>
+  useMutation({
+    mutationKey: ['change-issue'],
+    mutationFn: ({ issues, change }: BulkChange) =>
+      api.post<BulkUpdateResult>('/issues/bulk', { issueIds: issues.map((i) => i.id), change }),
+    onMutate: async ({ issues, change }) => {
+      await queryClient.cancelQueries({ queryKey: ['issues'] });
+      for (const issue of issues) patchCached(issue.id, expected(issue, change));
+    },
+    onSuccess: ({ changed, skipped }, { change }) => {
+      refreshLabels(change.addLabels);
+      reportSkipped(skipped, changed, 'changed');
+    },
+    onSettled: settle,
+  });
+export const useBulkDelete = () =>
+  useMutation({
+    mutationFn: (issueIds: string[]) => api.post<BulkDeleteResult>('/issues/bulk-delete', { issueIds }),
+    onSuccess: ({ deleted, skipped }) => {
+      if (deleted.length) offerUndo(deleted);
+      reportSkipped(skipped, deleted.length, 'deleted');
+      void refreshWork();
+    },
   });
 
 // ── Links, comments, attachments, history ──────────────────────────────────
@@ -239,12 +329,50 @@ export const useComments = (issueId: string) =>
     refetchInterval: poll,
   });
 const refreshComments = (issueId: string) => {
-  void queryClient.invalidateQueries({ queryKey: ['comments', issueId] });
   void refreshWork();
+  return queryClient.invalidateQueries({ queryKey: ['comments', issueId] });
 };
-export const useAddComment = (issueId: string) =>
+
+/** Text of a comment that could not be saved. Kept here, so it survives closing the issue. */
+const unsentKey = (issueId: string) => ['unsent-comment', issueId];
+export const useUnsentComment = (issueId: string) =>
+  useQuery<RichTextDoc | null>({
+    queryKey: unsentKey(issueId),
+    queryFn: () => null,
+    initialData: null,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  }).data;
+export const clearUnsentComment = (issueId: string) => queryClient.setQueryData(unsentKey(issueId), null);
+
+const PENDING = 'pending-';
+export const isPendingComment = (comment: Comment) => comment.id.startsWith(PENDING);
+export const useAddComment = (issueId: string, authorId: string) =>
   useMutation({
     mutationFn: (body: RichTextDoc) => api.post<Comment>(`/issues/${issueId}/comments`, { body }),
+    // Shown at once, marked as not saved yet.
+    onMutate: async (body) => {
+      const queryKey = ['comments', issueId];
+      await queryClient.cancelQueries({ queryKey });
+      clearUnsentComment(issueId);
+      const draft: Comment = {
+        id: PENDING + crypto.randomUUID(),
+        issueId,
+        authorId,
+        body,
+        createdAt: new Date().toISOString(),
+        editedAt: null,
+        version: 0,
+      };
+      queryClient.setQueryData<Comment[]>(queryKey, (list = []) => [...list, draft]);
+      return { id: draft.id };
+    },
+    onError: (_error, body, context) => {
+      queryClient.setQueryData<Comment[]>(['comments', issueId], (list) =>
+        list?.filter((c) => c.id !== context?.id),
+      );
+      queryClient.setQueryData(unsentKey(issueId), body);
+    },
     onSettled: () => refreshComments(issueId),
   });
 export const useEditComment = (issueId: string) =>

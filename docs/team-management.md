@@ -13,6 +13,8 @@ A workspace has exactly one owner and at most three active members. Both limits 
 | Archive or restore a project                            | Yes   | If they lead or created it         |
 | Delete an issue                                         | Yes   | If they reported it                |
 | Edit a comment                                          | Own   | Own                                |
+| Restore an issue from the trash                         | Yes   | Own                                |
+| Remove an issue from the trash for good                 | Yes   | No                                 |
 | Delete a comment or a file                              | Yes   | Own                                |
 | Change a time entry                                     | Yes   | Own                                |
 | Invite, deactivate and reactivate people                | Yes   | No                                 |
@@ -24,7 +26,7 @@ The rules live in `shared/src/permissions.ts`. The web app uses them to hide wha
 ## Inviting someone
 
 1. Open Team and enter the Google email address of the person.
-2. Copy the link and send it yourself. Worknest sends no emails, and the link is shown only once.
+2. Copy the link and send it yourself. Worknest does not email invitations, and the link is shown only once.
 3. The person opens it and signs in with that Google account.
 
 Good to know:

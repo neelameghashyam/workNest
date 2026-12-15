@@ -8,11 +8,15 @@ export const unknownEndpoint: RequestHandler = () => {
   throw new AppError(404, 'NOT_FOUND', 'No such endpoint');
 };
 
-function toAppError(error: unknown): AppError {
+function toAppError(error: unknown, url: string): AppError {
   if (error instanceof AppError) return error;
   if (error instanceof MulterError)
     return error.code === 'LIMIT_FILE_SIZE'
-      ? new AppError(413, 'FILE_TOO_LARGE', 'Files can be at most 10 MB')
+      ? new AppError(
+          413,
+          'FILE_TOO_LARGE',
+          url.includes('/backups') ? 'This file is too large' : 'Files can be at most 10 MB',
+        )
       : badRequest('The upload could not be read');
   const { status, type } = (error ?? {}) as { status?: number; type?: string };
   if (type === 'entity.too.large') return new AppError(413, 'PAYLOAD_TOO_LARGE', 'That is too much content');
@@ -24,7 +28,7 @@ function toAppError(error: unknown): AppError {
 export const errorHandler =
   (logger: Logger): ErrorRequestHandler =>
   (error, req, res, next) => {
-    const appError = toAppError(error);
+    const appError = toAppError(error, req.originalUrl);
     if (appError.status >= 500)
       logger.error({ err: error as unknown, method: req.method, path: req.path }, 'request failed');
     if (res.headersSent) return next(error);

@@ -24,18 +24,17 @@ Base path: `/api/v1`. Requests and answers are JSON, except file uploads and dow
 }
 ```
 
-| Status | Codes                                                                                           | Meaning                                                        |
-| ------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 400    | `VALIDATION_FAILED` and rule codes such as `TRANSITION_NOT_ALLOWED`, `PARENT_REQUIRED`          | The request breaks a rule                                      |
-| 401    | `UNAUTHENTICATED`                                                                               | Not signed in, or the session ended                            |
-| 403    | `FORBIDDEN`, `BAD_ORIGIN`, `BAD_CSRF_TOKEN`                                                     | Not allowed                                                    |
-| 404    | `NOT_FOUND`                                                                                     | Does not exist                                                 |
-| 409    | `VERSION_CONFLICT`, `STORAGE_CONFLICT`, `TEAM_FULL`, `KEY_TAKEN`, `PROJECT_ARCHIVED` and others | Does not fit the current state. Reload and decide again        |
-| 413    | `FILE_TOO_LARGE`, `PAYLOAD_TOO_LARGE`                                                           | Over 10 MB for files or 2 MB for JSON                          |
-| 429    | `RATE_LIMITED`                                                                                  | Too many requests                                              |
-| 503    | `STORAGE_UNAVAILABLE`                                                                           | Nothing was saved. Trying again is fine                        |
-| 503    | `WRITES_PAUSED`                                                                                 | An earlier change is being completed. Nothing was saved        |
-| 503    | `WRITE_DEFERRED`                                                                                | **The change is safe and will complete. Do not send it again** |
+| Status | Codes                                                                                           | Meaning                                                 |
+| ------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 400    | `VALIDATION_FAILED` and rule codes such as `TRANSITION_NOT_ALLOWED`, `PARENT_REQUIRED`          | The request breaks a rule                               |
+| 401    | `UNAUTHENTICATED`                                                                               | Not signed in, or the session ended                     |
+| 403    | `FORBIDDEN`, `BAD_ORIGIN`, `BAD_CSRF_TOKEN`                                                     | Not allowed                                             |
+| 404    | `NOT_FOUND`                                                                                     | Does not exist                                          |
+| 409    | `VERSION_CONFLICT`, `STORAGE_CONFLICT`, `TEAM_FULL`, `KEY_TAKEN`, `PROJECT_ARCHIVED` and others | Does not fit the current state. Reload and decide again |
+| 413    | `FILE_TOO_LARGE`, `PAYLOAD_TOO_LARGE`                                                           | Over 10 MB for files or 2 MB for JSON                   |
+| 429    | `RATE_LIMITED`                                                                                  | Too many requests                                       |
+| 503    | `STORAGE_UNAVAILABLE`                                                                           | Nothing was saved. Trying again is fine                 |
+| 503    | `WRITES_PAUSED`                                                                                 | An earlier change is being completed. Nothing was saved |
 
 ## Auth
 
@@ -77,31 +76,37 @@ Base path: `/api/v1`. Requests and answers are JSON, except file uploads and dow
 
 Projects and issues can be addressed by id or key.
 
-| Method and path                    | Purpose                                                                                             |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET /projects`                    | All projects with counters                                                                          |
-| `POST /projects`                   | `key` and `name`, optionally the other fields                                                       |
-| `GET /projects/:id`                | One project                                                                                         |
-| `PUT /projects/:id`                | Changes the given fields. `status` archives and restores                                            |
-| `DELETE /projects/:id`             | Archives. Nothing is deleted                                                                        |
-| `GET /issues`                      | List without long texts. Filters below                                                              |
-| `POST /issues`                     | `projectId`, `type`, `title`, optionally the other fields and `attachmentIds`                       |
-| `GET /issues/:id`                  | Everything about one issue                                                                          |
-| `PUT /issues/:id`                  | Changes the given fields                                                                            |
-| `DELETE /issues/:id`               | Deletes the issue and what belongs to it                                                            |
-| `PATCH /issues/:id/status`         | `status`, optionally `beforeId` and `afterId`: the issues directly above and below the new position |
-| `PATCH /issues/:id/assignee`       | `assigneeId` or `null`                                                                              |
-| `POST /issues/:id/links`           | `type`, `issueId`                                                                                   |
-| `DELETE /issues/:id/links/:linkId` | Removes a link from either side                                                                     |
-| `GET /issues/:id/comments`         | Comments                                                                                            |
-| `POST /issues/:id/comments`        | `body` as rich text                                                                                 |
-| `GET /issues/:id/activity`         | History, newest first                                                                               |
-| `GET /issues/:id/worklogs`         | Time entries                                                                                        |
-| `POST /issues/:id/worklogs`        | `minutes`, `date`, `note`                                                                           |
-| `PUT /comments/:id`                | `body`, `version`                                                                                   |
-| `DELETE /comments/:id`             | Deletes a comment                                                                                   |
+| Method and path                    | Purpose                                                                                                                                                                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /projects`                    | All projects with counters                                                                                                                                                                                                  |
+| `POST /projects`                   | `key` and `name`, optionally the other fields                                                                                                                                                                               |
+| `GET /projects/:id`                | One project                                                                                                                                                                                                                 |
+| `PUT /projects/:id`                | Changes the given fields. `status` archives and restores                                                                                                                                                                    |
+| `DELETE /projects/:id`             | Archives. Nothing is deleted                                                                                                                                                                                                |
+| `GET /issues`                      | List without long texts. Filters below                                                                                                                                                                                      |
+| `POST /issues`                     | `projectId`, `type`, `title`, optionally the other fields and `attachmentIds`                                                                                                                                               |
+| `GET /issues/:id`                  | Everything about one issue                                                                                                                                                                                                  |
+| `PUT /issues/:id`                  | Changes the given fields                                                                                                                                                                                                    |
+| `DELETE /issues/:id`               | Moves the issue and what belongs to it to the trash. Returns the trash item                                                                                                                                                 |
+| `POST /issues/bulk`                | `issueIds` (200 at most) and `change`: `status`, `priority`, `assigneeId`, `sprintId`, `epicId`, `addLabels`, `removeLabels`. One save. Returns `changed` and `skipped` with a reason for each issue that was left as it is |
+| `POST /issues/bulk-delete`         | `issueIds`. Returns `deleted` (trash items) and `skipped`                                                                                                                                                                   |
+| `GET /trash`                       | Deleted issues, newest first                                                                                                                                                                                                |
+| `POST /trash/:id/restore`          | Brings the issue back. `notes` says what could not be restored exactly                                                                                                                                                      |
+| `POST /trash/restore`              | `ids`. Restores several in the given order. Returns `restored` and `skipped`                                                                                                                                                |
+| `DELETE /trash/:id`                | Owner only. Removes the issue and its files for good                                                                                                                                                                        |
+| `PATCH /issues/:id/status`         | `status`, optionally `beforeId` and `afterId`: the issues directly above and below the new position                                                                                                                         |
+| `PATCH /issues/:id/assignee`       | `assigneeId` or `null`                                                                                                                                                                                                      |
+| `POST /issues/:id/links`           | `type`, `issueId`                                                                                                                                                                                                           |
+| `DELETE /issues/:id/links/:linkId` | Removes a link from either side                                                                                                                                                                                             |
+| `GET /issues/:id/comments`         | Comments                                                                                                                                                                                                                    |
+| `POST /issues/:id/comments`        | `body` as rich text                                                                                                                                                                                                         |
+| `GET /issues/:id/activity`         | History, newest first                                                                                                                                                                                                       |
+| `GET /issues/:id/worklogs`         | Time entries                                                                                                                                                                                                                |
+| `POST /issues/:id/worklogs`        | `minutes`, `date`, `note`                                                                                                                                                                                                   |
+| `PUT /comments/:id`                | `body`, `version`                                                                                                                                                                                                           |
+| `DELETE /comments/:id`             | Deletes a comment                                                                                                                                                                                                           |
 
-Filters of `GET /issues`: `projectId`, `status`, `type`, `priority`, `assigneeId`, `label`, `component` (comma separated lists; `assigneeId=none` means unassigned), `sprintId` (`none` means backlog), `parentId`, `overdue`, `open`, `q`, `sort` and `order`.
+Filters of `GET /issues`: `projectId`, `status`, `type`, `priority`, `assigneeId`, `label`, `component`, `epicId` (comma separated lists; `assigneeId=none` means unassigned, `epicId=none` means without an epic; an epic is found together with its issues and their subtasks), `sprintId` (`none` means backlog), `parentId`, `overdue`, `open`, `q`, `sort` and `order`.
 
 ## Sprints
 
@@ -121,18 +126,21 @@ Members need the permission from the settings to change sprints. Planning issues
 
 ## Time, files, history and notifications
 
-| Method and path                 | Purpose                                                                      |
-| ------------------------------- | ---------------------------------------------------------------------------- |
-| `GET /worklogs`                 | Filters `from`, `to`, `projectId`, `memberId`, `issueId`                     |
-| `PUT /worklogs/:id`             | Changes an entry                                                             |
-| `DELETE /worklogs/:id`          | Deletes an entry                                                             |
-| `POST /attachments`             | Form data: `file`, optionally `issueId` or `projectId`                       |
-| `GET /attachments/:id/content`  | The file. Images are shown, everything else downloads; `?download` forces it |
-| `DELETE /attachments/:id`       | Deletes a file                                                               |
-| `GET /activity`                 | Filters `projectId`, `issueId`, `actorId`, `before`, `limit`                 |
-| `GET /notifications`            | Own notifications and the unread count                                       |
-| `PATCH /notifications/:id/read` | Marks one as read                                                            |
-| `POST /notifications/read-all`  | Marks all as read                                                            |
+| Method and path                  | Purpose                                                                                 |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /worklogs`                  | Filters `from`, `to`, `projectId`, `memberId`, `issueId`                                |
+| `PUT /worklogs/:id`              | Changes an entry                                                                        |
+| `DELETE /worklogs/:id`           | Deletes an entry                                                                        |
+| `POST /attachments`              | Form data: `file`, optionally `issueId` or `projectId`                                  |
+| `GET /attachments/:id/content`   | The file. Images are shown, everything else downloads; `?download` forces it            |
+| `DELETE /attachments/:id`        | Deletes a file                                                                          |
+| `GET /activity`                  | Filters `projectId`, `issueId`, `actorId`, `before`, `limit`                            |
+| `GET /notifications`             | Own notifications and the unread count                                                  |
+| `PATCH /notifications/:id/read`  | Marks one as read                                                                       |
+| `POST /notifications/read-all`   | Marks all as read                                                                       |
+| `GET /notifications/email`       | Whether the server can send email, the own address and the chosen topics                |
+| `PUT /notifications/email`       | `topics`: any of `assigned`, `mentions`, `due`, `comments`, `status`, `sprints`, `team` |
+| `POST /notifications/email/test` | Owner only. Sends a test email to the owner. `EMAIL_FAILED` says what went wrong        |
 
 ## Dashboards, calendar, reports and search
 
@@ -150,18 +158,21 @@ Members need the permission from the settings to change sprints. Planning issues
 
 All of these are for the owner.
 
-| Method and path                 | Purpose                                                          |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `GET /storage/status`           | Connection, space, queue, record counts and recovery log         |
-| `POST /storage/recover`         | Completes interrupted changes now                                |
-| `POST /storage/rebuild-indexes` | Reads every file again                                           |
-| `GET /backups`                  | List                                                             |
-| `POST /backups`                 | Creates a backup                                                 |
-| `POST /backups/import`          | Form data: `file`, up to 100 MB                                  |
-| `GET /backups/:id/download`     | The file                                                         |
-| `GET /backups/:id/preview`      | Validation result and what a restore would change                |
-| `POST /backups/:id/restore`     | `confirm` (the workspace name) and `checksum` (from the preview) |
-| `DELETE /backups/:id`           | Deletes a backup                                                 |
+| Method and path                 | Purpose                                                            |
+| ------------------------------- | ------------------------------------------------------------------ |
+| `GET /storage/status`           | Connection, space, queue, record counts and recovery log           |
+| `POST /storage/recover`         | Completes interrupted changes now                                  |
+| `POST /storage/rebuild-indexes` | Reads every file again                                             |
+| `GET /backups`                  | List                                                               |
+| `POST /backups`                 | Creates a backup                                                   |
+| `POST /backups/import`          | Form data: `file`. JSON up to 100 MB, or a zip with attached files |
+| `GET /backups/copy`             | State of the second copy                                           |
+| `POST /backups/copy`            | Brings the second copy up to date now                              |
+| `GET /backups/:id/archive`      | Zip with the backup and all attached files                         |
+| `GET /backups/:id/download`     | The file                                                           |
+| `GET /backups/:id/preview`      | Validation result and what a restore would change                  |
+| `POST /backups/:id/restore`     | `confirm` (the workspace name) and `checksum` (from the preview)   |
+| `DELETE /backups/:id`           | Deletes a backup                                                   |
 
 ## Health
 

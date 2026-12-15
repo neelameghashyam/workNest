@@ -6,11 +6,18 @@ import { NotFound } from '@/app/errors';
 import { Page } from '@/app/page';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/menu';
 import { EmptyState, ErrorState, Panel, SkeletonRows } from '@/components/ui/surface';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { useConfig, useSession } from '@/features/auth/session';
 import { formatBytes, formatDateTime } from '@/lib/format';
 import { backupHref, useBackups, useCreateBackup, useDeleteBackup, useImportBackup } from './api';
+import { SecondCopy } from './second-copy';
 import { RestoreDialog } from './restore-dialog';
 
 const KINDS: Record<BackupKind, string> = {
@@ -45,7 +52,7 @@ export function Component() {
           <input
             ref={file}
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,application/zip,.zip"
             className="hidden"
             aria-label="Backup file"
             onChange={(e) => {
@@ -72,15 +79,15 @@ export function Component() {
         ) : data.length === 0 ? (
           <EmptyState icon={Archive} title="No backups yet">
             A backup holds projects, issues, comments, time entries, activity and settings in one file that
-            you can download and restore. Attached files stay in storage and are not part of it.
+            you can restore. The download can include all attached files as well.
           </EmptyState>
         ) : (
-          <Table className="min-w-140">
+          <Table className="sm:min-w-140">
             <thead>
               <tr>
                 <Th>Created</Th>
-                <Th>Kind</Th>
-                <Th className="text-right">Size</Th>
+                <Th className="max-sm:hidden">Kind</Th>
+                <Th className="text-right max-sm:hidden">Size</Th>
                 <Th>
                   <span className="sr-only">Actions</span>
                 </Th>
@@ -91,24 +98,40 @@ export function Component() {
                 const at = formatDateTime(backup.createdAt);
                 return (
                   <Tr key={backup.id}>
-                    <Td className="tnum font-medium whitespace-nowrap">{at}</Td>
-                    <Td className="whitespace-nowrap text-ink-2">{KINDS[backup.kind]}</Td>
-                    <Td className="tnum text-right whitespace-nowrap">{formatBytes(backup.sizeBytes)}</Td>
+                    <Td className="tnum font-medium whitespace-nowrap max-sm:py-1.5">
+                      {at}
+                      <span className="block text-xs font-normal text-ink-3 sm:hidden">
+                        {KINDS[backup.kind]}, {formatBytes(backup.sizeBytes)}
+                      </span>
+                    </Td>
+                    <Td className="whitespace-nowrap text-ink-2 max-sm:hidden">{KINDS[backup.kind]}</Td>
+                    <Td className="tnum text-right whitespace-nowrap max-sm:hidden">
+                      {formatBytes(backup.sizeBytes)}
+                    </Td>
                     <Td>
                       <span className="flex items-center justify-end gap-1">
                         <Button size="sm" onClick={() => setRestoring(backup)}>
                           Restore…
                         </Button>
-                        <Button
-                          asChild
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Download backup of ${at}`}
-                        >
-                          <a href={backupHref(backup.id)} download>
-                            <Download />
-                          </a>
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon-sm" aria-label={`Download backup of ${at}`}>
+                              <Download />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem asChild>
+                              <a href={backupHref(backup.id, 'archive')} download>
+                                Everything, with attached files
+                              </a>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                              <a href={backupHref(backup.id, 'download')} download>
+                                Data only
+                              </a>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                         <ConfirmDialog
                           trigger={
                             <Button variant="ghost" size="icon-sm" aria-label={`Delete backup of ${at}`}>
@@ -129,6 +152,7 @@ export function Component() {
           </Table>
         )}
       </Panel>
+      <SecondCopy />
     </Page>
   );
 }

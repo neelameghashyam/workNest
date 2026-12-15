@@ -29,7 +29,6 @@ import {
   DriverError,
   StorageConflictError,
   StorageUnavailableError,
-  WriteDeferredError,
   WritesPausedError,
   type DriverAccount,
   type FileMeta,
@@ -45,6 +44,18 @@ interface CacheEntry {
 interface PlannedOp extends JournalOp {
   expected: string | null;
 }
+type Staged = Transaction['staged'];
+
+/** A change waiting for its turn. Neighbours are saved together. */
+interface Change {
+  label: string;
+  since: number;
+  fn: (tx: Transaction) => unknown;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+}
+/** Work that needs the storage for itself, such as reading everything again. */
+type Job = { change: Change } | { alone: () => Promise<void> };
 
 export interface StorageOptions {
   driver: StorageDriver;
@@ -57,6 +68,9 @@ export interface StorageOptions {
 
 const READ_CONCURRENCY = 12;
 const WRITE_CONCURRENCY = 5;
+const MAX_BATCH = 50;
+/** Matches no real file, so an index saved meanwhile never passes for up to date. */
+const NOT_WRITTEN_YET = '';
 const toJson = (value: unknown) => Buffer.from(JSON.stringify(value));
 const fromJson = <T>(content: Buffer) => JSON.parse(content.toString('utf8')) as T;
 
@@ -71,12 +85,14 @@ function deepFreeze<T>(value: T): T {
 /**
  * The only component that writes application data.
  *
- * Operations run one at a time. Each one reads the in-memory cache, stages its changes and commits:
- *   1. compare the revision of every touched file with the cached one
- *   2. write a journal file holding the full result (skipped when one file changes, which is atomic by itself)
- *   3. write the files, update the cache and answer the caller
- *   4. delete the journal file before the next operation starts
- * A failure before step 2 finishes leaves nothing behind. A failure after it is rolled forward.
+ * Changes run one after another against the in-memory cache. Those that arrive while a save is under way are
+ * saved together with the next one:
+ *   1. compare the revision of every touched file with the cached one and, at the same time, write a journal
+ *      file holding the full result (a single changed file needs no journal, since it is atomic by itself)
+ *   2. update the cache and answer the callers: from here on the change survives a crash
+ *   3. write the files
+ *   4. delete the journal file
+ * A failure before step 2 leaves nothing behind. A failure after it is rolled forward.
  */
 export class DriveStorageService implements ReadStore {
   private readonly driver: StorageDriver;
@@ -86,8 +102,11 @@ export class DriveStorageService implements ReadStore {
   private readonly cache = new Map<StoreName, Map<string, CacheEntry>>(STORES.map((s) => [s, new Map()]));
   private readonly derived = new Map<string, unknown>();
 
-  private tail: Promise<void> = Promise.resolve();
+  private readonly queue: Job[] = [];
+  private working: Promise<void> | null = null;
   private depth = 0;
+  /** Journals are removed one after another while the next save is already being prepared. */
+  private cleanup: Promise<void> = Promise.resolve();
   private seq = 1;
   private state: StorageStatus['state'] = 'STARTING';
   private message: string | null = null;
@@ -135,85 +154,229 @@ export class DriveStorageService implements ReadStore {
   // ── Writing ──────────────────────────────────────────────────────────────
 
   /**
-   * Runs `fn` with exclusive access and saves everything it staged. Resolves only after
-   * storage has confirmed every file. Rejects, changing nothing, when `fn` throws.
+   * Runs `fn` with exclusive access and saves everything it staged. Resolves only after storage has
+   * confirmed a complete copy of the change. Rejects, changing nothing, when `fn` throws. `fn` can run a
+   * second time, so it must not have effects of its own.
    */
   transact<T>(label: string, fn: (tx: Transaction) => T | Promise<T>): Promise<T> {
-    return this.enqueue(async (resolve) => {
-      await this.ensureWritable();
-      const tx = new Transaction(this, this.clock().toISOString());
-      const value = await fn(tx);
-      const journalFileId = await this.commit(label, tx);
-      resolve(value);
-      if (journalFileId) await this.discard(journalFileId);
-    });
-  }
-
-  private enqueue<T>(job: (resolve: (value: T) => void) => Promise<void>): Promise<T> {
-    this.depth++;
     return new Promise<T>((resolve, reject) => {
-      this.tail = this.tail.then(async () => {
-        try {
-          await job(resolve);
-        } catch (error) {
-          reject(error as Error);
-        } finally {
-          this.depth--;
-        }
-      });
+      const since = performance.now();
+      this.enqueue({ change: { label, since, fn, resolve: resolve as (value: unknown) => void, reject } });
     });
   }
 
-  private async commit(label: string, tx: Transaction): Promise<string | null> {
-    const plan = await this.plan(tx);
-    if (!plan.length) return null;
-    await this.checkRevisions(plan);
+  private alone<T>(task: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      this.enqueue({ alone: () => task().then(resolve, reject) });
+    });
+  }
 
+  private enqueue(job: Job) {
+    this.depth++;
+    this.queue.push(job);
+    this.working ??= this.work();
+  }
+
+  private async work(): Promise<void> {
+    while (this.queue.length) {
+      const first = this.queue.shift()!;
+      if ('alone' in first) {
+        await first.alone();
+        this.depth--;
+        continue;
+      }
+      const batch = [first.change];
+      while (batch.length < MAX_BATCH && this.queue[0] && 'change' in this.queue[0])
+        batch.push((this.queue.shift() as { change: Change }).change);
+      await this.save(batch);
+      this.depth -= batch.length;
+    }
+    // In the same step as the last look at the queue, so that nothing can be added unnoticed in between.
+    this.working = null;
+  }
+
+  /** Saves changes together. Each one sees those before it, and one that fails does not affect the others. */
+  private async save(batch: Change[]): Promise<void> {
+    try {
+      await this.ensureWritable();
+    } catch (error) {
+      for (const change of batch) change.reject(error);
+      return;
+    }
+    const accepted: { change: Change; value: unknown; staged: Staged }[] = [];
+    const staged: Staged = new Map();
+    let previous: ReadStore | null = null;
+    for (const change of batch) {
+      const tx: Transaction = new Transaction(previous ?? this, this.clock().toISOString());
+      try {
+        const value = await change.fn(tx);
+        this.validate(tx.staged);
+        accepted.push({ change, value, staged: tx.staged });
+      } catch (error) {
+        change.reject(error);
+        continue;
+      }
+      if (!tx.staged.size) continue;
+      previous = tx;
+      for (const [store, changes] of tx.staged) {
+        const merged = staged.get(store);
+        if (!merged) staged.set(store, new Map(changes));
+        else for (const [id, value] of changes) merged.set(id, value);
+      }
+    }
+    if (!accepted.length) return;
+    const label = [...new Set(accepted.map(({ change }) => change.label))].join(', ');
+    try {
+      await this.commit(label, accepted[0]!.change.since, staged, () => {
+        for (const { change, value } of accepted) change.resolve(value);
+      });
+    } catch (error) {
+      if (error instanceof StorageConflictError && accepted.length > 1) {
+        // Only the changes that touch the affected files have to fail. The others are made again without them.
+        const hit = (own: Staged) =>
+          [...own].some(([store, changes]) =>
+            [...changes.keys()].some((id) => error.files.includes(`${store}/${id}`)),
+          );
+        const others = accepted.filter(({ staged: own }) => !hit(own));
+        for (const { change, staged: own } of accepted) if (hit(own)) change.reject(error);
+        if (others.length) await this.save(others.map(({ change }) => change));
+        return;
+      }
+      for (const { change } of accepted) change.reject(error);
+    }
+  }
+
+  private validate(staged: Staged) {
+    for (const [store, changes] of staged)
+      for (const [id, change] of changes) {
+        if (!change || this.cache.get(store)!.get(id)?.data === change.value) continue;
+        const parsed = schemaFor(store, id)?.safeParse(change.value);
+        if (!parsed?.success)
+          throw new Error(
+            `Refusing to save invalid ${store}/${id}: ${parsed?.error.message ?? 'unknown record'}`,
+          );
+        change.value = parsed.data;
+      }
+  }
+
+  /** Calls `done` as soon as the change can no longer get lost, and returns once the files are written too. */
+  private async commit(label: string, since: number, staged: Staged, done: () => void): Promise<void> {
+    const started = performance.now();
+    const plan = await this.plan(staged);
+    if (!plan.length) return done();
     const entry: JournalEntry = {
       seq: this.seq++,
       label,
-      at: tx.now,
+      at: this.clock().toISOString(),
       ops: plan.map(({ expected: _expected, ...op }) => op),
     };
+    const journalFileId =
+      entry.ops.length === 1 ? await this.saveSingle(entry, plan[0]!) : await this.saveJournal(entry, plan);
+    done();
+    const saved = performance.now();
 
-    if (entry.ops.length === 1) {
-      const op = entry.ops[0]!;
+    if (journalFileId) {
       try {
-        await this.apply(entry, op);
+        await mapLimit(entry.ops, WRITE_CONCURRENCY, (op) => this.apply(entry, op));
       } catch (error) {
-        // The response may have been lost after the file was created, so make sure it does not linger.
-        if (op.kind === 'put' && plan[0]!.expected === null) this.leftovers.add(op.fileId);
-        throw this.unavailable(error, label);
+        this.pending = { entry, journalFileId };
+        this.degrade(error);
+        this.logger.error(
+          { err: error, label, seq: entry.seq },
+          'change is safe, but not all files are written',
+        );
+        return;
       }
-      this.succeeded();
-      return null;
-    }
-
-    const name = `${String(entry.seq).padStart(12, '0')}.json`;
-    let journalFileId: string | null = null;
-    try {
-      journalFileId = await this.call(() => this.driver.allocate(JOURNAL_FOLDER, name));
-      await this.write(journalFileId, JOURNAL_FOLDER, name, toJson(entry));
-    } catch (error) {
-      if (journalFileId) this.leftovers.add(journalFileId);
-      throw this.unavailable(error, label);
-    }
-
-    try {
-      await mapLimit(entry.ops, WRITE_CONCURRENCY, (op) => this.apply(entry, op));
-    } catch (error) {
-      this.pending = { entry, journalFileId };
-      this.degrade(error);
-      this.logger.error({ err: error, label, seq: entry.seq }, 'write journaled but not fully applied');
-      throw new WriteDeferredError(error);
+      this.cleanup = this.cleanup.then(() => this.removeJournal(journalFileId));
     }
     this.succeeded();
-    return journalFileId;
+    const ms = (from: number, to: number) => Math.round(to - from);
+    this.logger.info(
+      {
+        label,
+        files: plan.length,
+        waitedMs: ms(since, started),
+        savedMs: ms(started, saved),
+        filesMs: ms(saved, performance.now()),
+      },
+      'saved',
+    );
   }
 
-  private async plan(tx: Transaction): Promise<PlannedOp[]> {
+  /** One file is replaced as a whole, so it needs no journal. */
+  private async saveSingle(entry: JournalEntry, op: PlannedOp): Promise<null> {
+    await this.checkRevisions([op]);
+    // Replaying an older journal after a crash must not undo this change.
+    await this.cleanup;
+    if (this.leftovers.size) await this.ensureWritable();
+    try {
+      await this.apply(entry, entry.ops[0]!);
+    } catch (error) {
+      // The response may have been lost after the file was created, so make sure it does not linger.
+      if (op.kind === 'put' && op.expected === null) this.leftovers.add(op.fileId);
+      throw this.unavailable(error, entry.label);
+    }
+    return null;
+  }
+
+  /** Checks for changes made outside Worknest while the journal is on its way, which halves the wait. */
+  private async saveJournal(entry: JournalEntry, plan: PlannedOp[]): Promise<string> {
+    const name = `${String(entry.seq).padStart(12, '0')}.json`;
+    let fileId: string;
+    try {
+      fileId = await this.call(() => this.driver.allocate(JOURNAL_FOLDER, name));
+    } catch (error) {
+      throw this.unavailable(error, entry.label);
+    }
+    const [check, written] = await Promise.allSettled([
+      this.checkRevisions(plan),
+      this.write(fileId, JOURNAL_FOLDER, name, toJson(entry)),
+    ]);
+    if (check.status === 'fulfilled' && written.status === 'fulfilled') {
+      this.remember(entry);
+      return fileId;
+    }
+    // Must be gone before anything else is saved, because a restart would carry it out.
+    this.leftovers.add(fileId);
+    if (check.status === 'rejected') {
+      await this.ensureWritable().catch(() => undefined);
+      throw check.reason;
+    }
+    throw this.unavailable((written as PromiseRejectedResult).reason, entry.label);
+  }
+
+  /** Makes a journaled change visible before its files are written. */
+  private remember(entry: JournalEntry) {
+    for (const op of entry.ops) {
+      const store = this.cache.get(op.store)!;
+      if (op.kind === 'delete') store.delete(op.id);
+      else
+        store.set(op.id, {
+          fileId: op.fileId,
+          revision: NOT_WRITTEN_YET,
+          seq: entry.seq,
+          data: deepFreeze(op.data as object),
+        });
+      this.dirty.add(op.store);
+    }
+    this.derived.clear();
+  }
+
+  /** In order: an older journal must never outlive a newer one. */
+  private async removeJournal(fileId: string): Promise<void> {
+    if (!this.leftovers.size)
+      try {
+        await this.call(() => this.driver.remove(fileId));
+        return;
+      } catch (error) {
+        this.logger.warn({ err: error }, 'cleanup postponed');
+      }
+    this.leftovers.add(fileId);
+  }
+
+  private async plan(staged: Staged): Promise<PlannedOp[]> {
     const plan: PlannedOp[] = [];
-    for (const [store, changes] of tx.staged) {
+    for (const [store, changes] of staged) {
       for (const [id, change] of changes) {
         const current = this.cache.get(store)!.get(id);
         if (!change) {
@@ -222,11 +385,6 @@ export class DriveStorageService implements ReadStore {
           continue;
         }
         if (current && current.data === change.value) continue;
-        const parsed = schemaFor(store, id)?.safeParse(change.value);
-        if (!parsed?.success)
-          throw new Error(
-            `Refusing to save invalid ${store}/${id}: ${parsed?.error.message ?? 'unknown record'}`,
-          );
         let fileId = current?.fileId;
         if (!fileId) {
           try {
@@ -235,7 +393,14 @@ export class DriveStorageService implements ReadStore {
             throw this.unavailable(error, 'allocate');
           }
         }
-        plan.push({ store, id, fileId, kind: 'put', data: parsed.data, expected: current?.revision ?? null });
+        plan.push({
+          store,
+          id,
+          fileId,
+          kind: 'put',
+          data: change.value,
+          expected: current?.revision ?? null,
+        });
       }
     }
     return plan;
@@ -299,6 +464,7 @@ export class DriveStorageService implements ReadStore {
   /** Finishes interrupted work. Must complete before anything else may be written. */
   private async ensureWritable(): Promise<void> {
     if (this.state === 'STARTING') throw new WritesPausedError(null);
+    if (this.leftovers.size || this.pending) await this.cleanup;
     try {
       for (const fileId of this.leftovers) {
         await this.call(() => this.driver.remove(fileId));
@@ -385,17 +551,23 @@ export class DriveStorageService implements ReadStore {
   async stop(): Promise<void> {
     this.timers.forEach((timer) => clearInterval(timer));
     this.timers = [];
-    await this.tail;
+    await this.settled();
     await this.saveIndexes().catch((err: unknown) =>
       this.logger.warn({ err }, 'could not save indexes on shutdown'),
     );
   }
 
+  /** Resolves when nothing is being written any more. */
+  async settled(): Promise<void> {
+    while (this.working) await this.working;
+    await this.cleanup;
+  }
+
   /** Completes interrupted writes now instead of waiting for the next write or the timer. */
   recover(): Promise<void> {
-    return this.enqueue<void>(async (resolve) => {
+    return this.alone(async () => {
       await this.ensureWritable();
-      resolve();
+      await this.cleanup;
     });
   }
 
@@ -527,13 +699,13 @@ export class DriveStorageService implements ReadStore {
 
   /** Drops the cache and the saved indexes and reads every file again. */
   rebuildIndexes(): Promise<{ records: number }> {
-    return this.enqueue(async (resolve) => {
+    return this.alone(async () => {
       await this.ensureWritable();
       try {
         const { records } = await this.loadAll(false);
         STORES.forEach((store) => this.dirty.add(store));
         await this.saveIndexes();
-        resolve({ records });
+        return { records };
       } catch (error) {
         throw this.unavailable(error, 'rebuild indexes');
       }

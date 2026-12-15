@@ -1,5 +1,7 @@
 import {
   assignIssueSchema,
+  bulkIdsSchema,
+  bulkUpdateSchema,
   createCommentSchema,
   createIssueSchema,
   createLinkSchema,
@@ -15,9 +17,11 @@ import type { AppContext } from '../../context';
 import { currentMember, param, parse } from '../../lib/http';
 import { requirePermission } from '../../middleware/auth';
 import { listActivity } from '../activity/activity.service';
+import { bulkDelete, bulkUpdate } from './bulk.service';
 import { addComment, deleteComment, editComment, listComments } from './comments.service';
 import { findIssue, listIssues, toIssueDetail } from './issues.queries';
-import { createIssue, deleteIssue, linkIssues, moveIssue, unlinkIssues, updateIssue } from './issues.service';
+import { createIssue, linkIssues, moveIssue, unlinkIssues, updateIssue } from './issues.service';
+import { trashIssue } from './trash.service';
 import { addWorklog, deleteWorklog, listWorklogs, updateWorklog } from './worklogs.service';
 
 export function issuesRouter(ctx: AppContext): Router {
@@ -31,6 +35,13 @@ export function issuesRouter(ctx: AppContext): Router {
     const issue = await createIssue(ctx, currentMember(req), parse(createIssueSchema, req.body));
     res.status(201).json(toIssueDetail(ctx, issue));
   });
+  router.post('/bulk', write, async (req, res) => {
+    const { issueIds, change } = parse(bulkUpdateSchema, req.body);
+    res.json(await bulkUpdate(ctx, currentMember(req), issueIds, change));
+  });
+  router.post('/bulk-delete', write, async (req, res) => {
+    res.json(await bulkDelete(ctx, currentMember(req), parse(bulkIdsSchema, req.body).issueIds));
+  });
   router.get('/:id', (req, res) => {
     res.json(toIssueDetail(ctx, findIssue(ctx.storage, param(req))));
   });
@@ -39,8 +50,7 @@ export function issuesRouter(ctx: AppContext): Router {
     res.json(toIssueDetail(ctx, await updateIssue(ctx, currentMember(req), param(req), patch)));
   });
   router.delete('/:id', write, async (req, res) => {
-    await deleteIssue(ctx, currentMember(req), param(req));
-    res.status(204).end();
+    res.json(await trashIssue(ctx, currentMember(req), param(req)));
   });
   router.patch('/:id/status', write, async (req, res) => {
     const move = parse(moveIssueSchema, req.body);

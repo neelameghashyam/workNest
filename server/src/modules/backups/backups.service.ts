@@ -1,14 +1,18 @@
 import {
+  ATTACHMENT_TYPES,
   BACKUP_KINDS,
   RECORD_SCHEMAS,
   SCHEMA_VERSION,
   SYSTEM_SCHEMAS,
   todayIn,
   type ActivitySegment,
+  type Attachment,
+  type BackupCopyStatus,
   type BackupKind,
   type BackupListItem,
   type BackupMeta,
   type CollectionName,
+  type ImportedBackup,
   type MemberRecord,
   type RecordTypes,
   type RestorePreview,
@@ -17,10 +21,13 @@ import {
 import type { AppContext } from '../../context';
 import { ATTACHMENT_FILES, BACKUP_FOLDERS } from '../../integrations/storage/layout';
 import type { ReadStore, Transaction } from '../../integrations/storage/transaction';
+import { mapLimit } from '../../lib/async';
 import { newId, sha256 } from '../../lib/crypto';
 import { badRequest, conflict, notFound } from '../../lib/errors';
 import { recordActivity } from '../activity/activity.service';
 import { getConfig, getWorkspace } from '../settings/settings.service';
+import { openArchive, writeArchive } from './archive';
+import { copyBackups, copyStatus, hasCopiedFile, readCopiedFile } from './second-copy';
 
 /**
  * Sessions, invitations and the recovery log are left out on purpose: restoring them would bring
@@ -34,6 +41,7 @@ const INCLUDED = [
   'comments',
   'worklogs',
   'attachments',
+  'trash',
   'notifications',
   'activity',
 ] as const satisfies CollectionName[];
@@ -45,18 +53,35 @@ const REPLACED = [
   'comments',
   'worklogs',
   'attachments',
+  'trash',
   'notifications',
 ] as const satisfies CollectionName[];
 
 const KEEP: Partial<Record<BackupKind, number>> = { DAILY: 14, PRE_RESTORE: 5 };
 const FORMAT = 'worknest-backup';
 
-type BackupData = { [K in (typeof INCLUDED)[number]]: RecordTypes[K][] } & { system: SystemRecords };
+type Included = (typeof INCLUDED)[number];
+/** Backups made before there was a trash do not have that part. */
+type Optional = 'trash';
+type BackupData = { [K in Exclude<Included, Optional>]: RecordTypes[K][] } & {
+  [K in Optional]?: RecordTypes[K][];
+} & { system: SystemRecords };
 export interface BackupFile {
   format: typeof FORMAT;
   meta: BackupMeta;
   data: BackupData;
 }
+
+/** The parts this backup has. */
+const partsOf = (file: BackupFile) => INCLUDED.filter((name) => file.data[name] !== undefined);
+const recordsOf = <C extends Included>(file: BackupFile, name: C) =>
+  (file.data[name] ?? []) as RecordTypes[C][];
+
+/** Every attached file a backup refers to, including those of deleted issues. */
+const attachmentsOf = (data: BackupData): Attachment[] => [
+  ...data.attachments,
+  ...(data.trash ?? []).flatMap((entry) => entry.attachments),
+];
 
 const checksumOf = (value: unknown) => sha256(JSON.stringify(value));
 const sealMeta = ({ checksum: _checksum, ...meta }: BackupMeta) => checksumOf(meta);
@@ -93,7 +118,7 @@ export async function createBackup(
     schemaVersion: SCHEMA_VERSION,
     createdAt: at,
     createdBy: actor?.id ?? null,
-    counts: Object.fromEntries(INCLUDED.map((name) => [name, data[name].length])),
+    counts: Object.fromEntries(INCLUDED.map((name) => [name, data[name]?.length ?? 0])),
     checksums: Object.fromEntries(Object.entries(data).map(([name, value]) => [name, checksumOf(value)])),
     checksum: '',
   };
@@ -111,6 +136,8 @@ export async function createBackup(
       recordActivity(tx, { actorId: actor.id, type: 'BACKUP_CREATED', summary: 'created a backup' }),
     );
   await prune(ctx, kind);
+  // Runs on its own. The backup is complete without it, and a problem shows on the backups page.
+  if (kind !== 'PRE_RESTORE') void updateSecondCopy(ctx);
   return meta;
 }
 
@@ -124,15 +151,15 @@ async function stored(ctx: AppContext): Promise<StoredBackup[]> {
     .flat()
     .flatMap((file) => {
       const id = file.name.replace(/\.json$/, '');
-      const match = ID_PATTERN.exec(id);
-      if (!match) return [];
-      const [, date, h, m, s, kind] = match;
+      const createdAt = createdAtOf(id);
+      const kind = ID_PATTERN.exec(id)?.[5];
+      if (!createdAt) return [];
       return [
         {
           id,
           fileId: file.id,
           kind: BACKUP_KINDS.find((k) => k.toLowerCase() === kind)!,
-          createdAt: `${date}T${h}:${m}:${s}.000Z`,
+          createdAt,
           sizeBytes: file.size,
         },
       ];
@@ -156,6 +183,62 @@ export async function readBackup(ctx: AppContext, id: string): Promise<Buffer> {
   return ctx.storage.readFile(backup.fileId);
 }
 
+/** The backup together with all attached files as one zip file. */
+export async function exportArchive(ctx: AppContext, id: string): Promise<NodeJS.ReadableStream> {
+  const content = await readBackup(ctx, id);
+  const { file, problems } = validateBackup(content);
+  if (!file) throw badRequest(problems[0] ?? 'Invalid backup', 'INVALID_BACKUP', { problems });
+  const located = await locateFiles(ctx, file);
+  const available = attachmentsOf(file.data).filter((a) => located.has(a.id));
+  const missing = attachmentsOf(file.data).filter((a) => !located.has(a.id));
+  return writeArchive(
+    content,
+    available,
+    missing.map((a) => a.id),
+    async (a) => {
+      const where = located.get(a.id)!;
+      const found = where === IN_COPY ? await readCopiedFile(ctx, a) : await ctx.storage.readFile(where);
+      if (!found) throw new Error(`The file of ${a.id} is gone`);
+      return found;
+    },
+  );
+}
+
+// ── Second copy ────────────────────────────────────────────────────────────
+
+const createdAtOf = (id: string) => {
+  const [, date, h, m, s] = ID_PATTERN.exec(id) ?? [];
+  return date ? `${date}T${h}:${m}:${s}.000Z` : null;
+};
+
+/** Brings the folder outside the storage account up to date. Never fails; problems are kept for the status. */
+export function updateSecondCopy(ctx: AppContext): Promise<void> {
+  let present: Map<string, string> | null = null;
+  return copyBackups(ctx, {
+    backups: async () =>
+      (await stored(ctx))
+        .filter((b) => b.kind !== 'PRE_RESTORE')
+        .map(({ id, fileId }) => ({ name: `${id}.json`, read: () => ctx.storage.readFile(fileId) })),
+    attachmentsIn: (content) => {
+      const { file } = validateBackup(content);
+      return file ? attachmentsOf(file.data) : [];
+    },
+    readAttachment: async (attachment) => {
+      present ??= await storedFiles(ctx);
+      const fileId = present.get(attachment.fileId) ?? present.get(attachment.id);
+      return fileId ? ctx.storage.readFile(fileId) : null;
+    },
+    outdated: (names) =>
+      names
+        .filter((name) => name.endsWith('.json') && ID_PATTERN.exec(name.slice(0, -5))?.[5] === 'daily')
+        .sort()
+        .reverse()
+        .slice(KEEP.DAILY),
+  });
+}
+export const secondCopyStatus = (ctx: AppContext): Promise<BackupCopyStatus> =>
+  copyStatus(ctx, (name) => (name.endsWith('.json') ? createdAtOf(name.slice(0, -5)) : null));
+
 export async function deleteBackup(ctx: AppContext, id: string): Promise<void> {
   const backup = (await stored(ctx)).find((b) => b.id === id);
   if (!backup) throw notFound('Backup');
@@ -176,8 +259,10 @@ export function validateBackup(content: Buffer): {
     file = JSON.parse(content.toString('utf8')) as BackupFile;
     if (file.format !== FORMAT || typeof file.meta !== 'object' || typeof file.data !== 'object')
       throw new Error();
-    if (INCLUDED.some((name) => !Array.isArray(file.data[name])) || !file.data.system) throw new Error();
     if (typeof file.meta.checksums !== 'object' || typeof file.meta.counts !== 'object') throw new Error();
+    const isOldTrash = (name: Included) => name === 'trash' && !(name in file.meta.checksums);
+    if (INCLUDED.some((name) => !Array.isArray(file.data[name]) && !isOldTrash(name))) throw new Error();
+    if (!file.data.system) throw new Error();
   } catch {
     return { file: null, meta: null, problems: ['This is not a Worknest backup, or it is damaged.'] };
   }
@@ -188,14 +273,16 @@ export function validateBackup(content: Buffer): {
     );
   if (sealMeta(meta) !== meta.checksum)
     problems.push('The backup details were modified after it was created.');
-  for (const name of ['system', ...INCLUDED] as const)
+  const parts = partsOf(file);
+  for (const name of ['system', ...parts] as const)
     if (checksumOf(data[name]) !== meta.checksums[name])
       problems.push(`The checksum of "${name}" does not match.`);
-  for (const name of INCLUDED) {
-    if (data[name].length !== meta.counts[name]) problems.push(`"${name}" is incomplete.`);
-    const invalid = data[name].filter((record) => !RECORD_SCHEMAS[name].safeParse(record).success).length;
+  for (const name of parts) {
+    const records = recordsOf(file, name);
+    if (records.length !== meta.counts[name]) problems.push(`"${name}" is incomplete.`);
+    const invalid = records.filter((record) => !RECORD_SCHEMAS[name].safeParse(record).success).length;
     if (invalid) problems.push(`"${name}" contains ${invalid} invalid records.`);
-    if (new Set(data[name].map((r) => r.id)).size !== data[name].length)
+    if (new Set(records.map((r) => r.id)).size !== records.length)
       problems.push(`"${name}" contains duplicate ids.`);
   }
   for (const [name, schema] of Object.entries(SYSTEM_SCHEMAS))
@@ -232,11 +319,11 @@ export async function previewRestore(ctx: AppContext, id: string): Promise<Resto
   const ownership = ownershipProblem(ctx.storage, file);
   if (ownership) return { valid: false, problems: [ownership], warnings: [], meta, changes: [] };
 
-  const changes = INCLUDED.map((collection) => {
+  const changes = partsOf(file).map((collection) => {
     const current = new Map<string, unknown>(ctx.storage.all(collection).map((r) => [r.id, r]));
     const result = { collection, added: 0, changed: 0, removed: 0, unchanged: 0 };
     const merged = collection === 'members' || collection === 'activity';
-    for (const record of file.data[collection]) {
+    for (const record of recordsOf(file, collection)) {
       const existing = current.get(record.id);
       if (!existing) result.added++;
       else if (merged || JSON.stringify(existing) === JSON.stringify(record)) result.unchanged++;
@@ -247,17 +334,52 @@ export async function previewRestore(ctx: AppContext, id: string): Promise<Resto
     else result.removed = current.size;
     return result;
   });
-  const missing = (await missingFiles(ctx, file)).size;
+  const located = await locateFiles(ctx, file);
+  const missing = attachmentsOf(file.data).filter((a) => !located.has(a.id)).length;
   const warnings = missing
-    ? [`${missing} attached ${missing === 1 ? 'file was' : 'files were'} deleted since and cannot come back.`]
+    ? [
+        `${missing} attached ${missing === 1 ? 'file is' : 'files are'} no longer there and cannot come back. If you have the download with attached files, import that first.`,
+      ]
     : [];
   return { valid: true, problems: [], warnings, meta, changes };
 }
 
-async function missingFiles(ctx: AppContext, file: BackupFile): Promise<Set<string>> {
-  if (!file.data.attachments.length) return new Set();
-  const present = new Set((await ctx.storage.listFiles(ATTACHMENT_FILES)).map((f) => f.id));
-  return new Set(file.data.attachments.filter((a) => !present.has(a.fileId)).map((a) => a.id));
+/** File ids by themselves and by attachment id. Files are named after their attachment. */
+async function storedFiles(ctx: AppContext): Promise<Map<string, string>> {
+  const files = await ctx.storage.listFiles(ATTACHMENT_FILES);
+  return new Map(
+    files.flatMap((f) => [
+      [f.name.replace(/\..*$/, ''), f.id],
+      [f.id, f.id],
+    ]),
+  );
+}
+
+const IN_COPY = Symbol('second copy');
+/** Where the content of each attachment is. Attachments whose file is gone are left out. */
+async function locateFiles(ctx: AppContext, { data }: BackupFile) {
+  const located = new Map<string, string | typeof IN_COPY>();
+  const attachments = attachmentsOf(data);
+  if (!attachments.length) return located;
+  const present = await storedFiles(ctx);
+  for (const a of attachments) {
+    // Files that were imported again got a new id, but kept their name.
+    const fileId = present.get(a.fileId) ?? present.get(a.id);
+    if (fileId) located.set(a.id, fileId);
+    else if (await hasCopiedFile(ctx, a)) located.set(a.id, IN_COPY);
+  }
+  return located;
+}
+
+async function storeFile(ctx: AppContext, attachment: Attachment, content: Buffer): Promise<string> {
+  const extension = attachment.fileName.split('.').pop()!.toLowerCase();
+  const type = Object.hasOwn(ATTACHMENT_TYPES, extension) ? ATTACHMENT_TYPES[extension] : undefined;
+  if (!type || type !== attachment.mimeType)
+    throw badRequest(
+      `The backup contains a file of an unknown type: ${attachment.fileName}`,
+      'INVALID_BACKUP',
+    );
+  return (await ctx.storage.saveFile(ATTACHMENT_FILES, `${attachment.id}.${extension}`, content, type)).id;
 }
 
 /** Access is never changed by a restore: current members stay as they are, unknown ones come back inactive. */
@@ -307,7 +429,26 @@ export async function restoreBackup(
   if (!file) throw badRequest(problems[0] ?? 'Invalid backup', 'INVALID_BACKUP', { problems });
   if (file.meta.checksum !== input.checksum)
     throw conflict('The backup is not the one you reviewed. Preview it again.', 'BACKUP_CHANGED');
-  const missing = await missingFiles(ctx, file);
+  const located = await locateFiles(ctx, file);
+  // Files that only exist in the second copy go back into storage before any record refers to them.
+  for (const a of attachmentsOf(file.data)) {
+    if (located.get(a.id) !== IN_COPY) continue;
+    const content = await readCopiedFile(ctx, a);
+    if (content) located.set(a.id, await storeFile(ctx, a, content));
+    else located.delete(a.id);
+  }
+  const withFiles = (attachments: Attachment[]) =>
+    attachments.flatMap((a) => {
+      const fileId = located.get(a.id);
+      return typeof fileId === 'string' ? [{ ...a, fileId }] : [];
+    });
+  const data: BackupData = {
+    ...file.data,
+    attachments: withFiles(file.data.attachments),
+    ...(file.data.trash && {
+      trash: file.data.trash.map((entry) => ({ ...entry, attachments: withFiles(entry.attachments) })),
+    }),
+  };
 
   const safety = await createBackup(ctx, 'PRE_RESTORE', null);
   // One journaled operation: after a crash it is completed on the next start, never left half done.
@@ -318,17 +459,22 @@ export async function restoreBackup(
       file.data.system.workspace.id === getWorkspace(tx).id ? actor.id : file.data.system.workspace.ownerId;
     restoreMembers(tx, file);
     const replace = <C extends (typeof REPLACED)[number]>(collection: C) => {
-      const records = file.data[collection] as RecordTypes[C][];
+      const records = (data[collection] ?? []) as RecordTypes[C][];
       const ids = new Set(records.map((r) => r.id));
       for (const { id: currentId } of tx.all(collection))
         if (!ids.has(currentId)) tx.delete(collection, currentId);
       for (const record of records) {
-        if (collection === 'attachments' && missing.has(record.id)) tx.delete(collection, record.id);
-        else if (JSON.stringify(tx.get(collection, record.id)) !== JSON.stringify(record))
+        if (JSON.stringify(tx.get(collection, record.id)) !== JSON.stringify(record))
           tx.put(collection, record);
       }
     };
-    REPLACED.forEach(replace);
+    const parts = partsOf(file);
+    for (const collection of REPLACED) if (parts.includes(collection)) replace(collection);
+    if (!parts.includes('trash')) {
+      // An issue that is back on the board must not be in the trash as well.
+      const back = new Set(file.data.issues.map((i) => i.id));
+      for (const entry of tx.all('trash')) if (back.has(entry.issueId)) tx.delete('trash', entry.id);
+    }
     restoreActivity(tx, file.data.activity);
     tx.putSystem('workspace', { ...file.data.system.workspace, updatedAt: tx.now });
     tx.putSystem('app-config', file.data.system['app-config']);
@@ -344,19 +490,42 @@ export async function restoreBackup(
       detail: `Restored ${file.meta.id}. The previous state is in ${safety.id}.`,
     });
   });
-  await ctx.storage.saveIndexes().catch((err: unknown) => ctx.logger.warn({ err }, 'indexes not saved yet'));
   return { safetyBackupId: safety.id };
 }
 
+/**
+ * Adds a zip with attached files. Everything in it is checked first. Files that are missing in storage are
+ * added under their old names, where a restore finds them. The data itself stays as it is until then.
+ */
+export async function importArchive(ctx: AppContext, path: string): Promise<ImportedBackup> {
+  const archive = await openArchive(path);
+  try {
+    const { file, problems } = validateBackup(archive.backup);
+    if (!file) throw badRequest(problems[0] ?? 'Invalid backup', 'INVALID_BACKUP', { problems });
+    const ownership = ownershipProblem(ctx.storage, file);
+    if (ownership) throw badRequest(ownership, 'INVALID_BACKUP');
+    const present = await storedFiles(ctx);
+    const wanted = attachmentsOf(file.data).filter(
+      (a) => archive.files.has(a.id) && !present.has(a.fileId) && !present.has(a.id),
+    );
+    await mapLimit(wanted, 4, async (a) => storeFile(ctx, a, await archive.read(a.id)));
+    const known = (await stored(ctx)).find((b) => b.id === file.meta.id);
+    const { id, kind, createdAt, sizeBytes } = known ?? (await importBackup(ctx, archive.backup));
+    return { id, kind, createdAt, sizeBytes, filesAdded: wanted.length };
+  } finally {
+    archive.close();
+  }
+}
+
 /** Adds a downloaded backup file to the list so it can be previewed and restored like any other. */
-export async function importBackup(ctx: AppContext, content: Buffer): Promise<BackupListItem> {
+export async function importBackup(ctx: AppContext, content: Buffer): Promise<ImportedBackup> {
   const { file, problems } = validateBackup(content);
   if (!file) throw badRequest(problems[0] ?? 'Invalid backup', 'INVALID_BACKUP', { problems });
   const { id, kind, createdAt } = file.meta;
   if (!ID_PATTERN.test(id)) throw badRequest('The backup has an invalid name', 'INVALID_BACKUP');
   if ((await stored(ctx)).some((b) => b.id === id)) throw conflict('This backup is already in the list');
   const saved = await ctx.storage.saveFile(BACKUP_FOLDERS.manual, `${id}.json`, content, 'application/json');
-  return { id, kind, createdAt, sizeBytes: saved.size };
+  return { id, kind, createdAt, sizeBytes: saved.size, filesAdded: 0 };
 }
 
 /** Creates today's backup unless it exists already. */

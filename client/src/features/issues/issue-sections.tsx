@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { Progress } from '@/components/ui/surface';
 import { useConfig, useSession } from '@/features/auth/session';
-import { formatBytes, timeAgo } from '@/lib/format';
+import { formatBytes, plural, timeAgo } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   useCreateIssue,
@@ -75,7 +75,7 @@ export function IssueChildren({ issue, disabled }: { issue: IssueDetail; disable
   const type = isEpic ? (enabledTypes.includes('TASK') ? 'TASK' : enabledTypes[0]!) : 'SUBTASK';
   if (issue.type === 'SUBTASK') return null;
   if (!enabledTypes.includes(type) && !issue.children.length) return null;
-  const done = issue.children.filter((c) => c.status === 'DONE').length;
+  const { done, total, points, donePoints } = issue.progress;
   const name = isEpic ? 'Issues in this epic' : 'Subtasks';
 
   const submit = (event: FormEvent) => {
@@ -100,9 +100,10 @@ export function IssueChildren({ issue, disabled }: { issue: IssueDetail; disable
       {issue.children.length > 0 && (
         <>
           <div className="mb-2 flex items-center gap-3">
-            <Progress value={done} max={issue.children.length} label={`${name} done`} className="flex-1" />
+            <Progress value={done} max={total} label={`${name} done`} className="flex-1" />
             <span className="tnum text-xs text-ink-3">
-              {done} of {issue.children.length} done
+              {done} of {total} done
+              {isEpic && points > 0 && ` · ${donePoints} of ${plural(points, 'point')}`}
             </span>
           </div>
           <ul className={rows}>

@@ -1,19 +1,27 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import { pipeline } from 'node:stream/promises';
 import { restoreBackupSchema } from '@worknest/shared';
 import { Router } from 'express';
 import multer from 'multer';
 import type { AppContext } from '../../context';
-import { badRequest } from '../../lib/errors';
+import { AppError, badRequest } from '../../lib/errors';
 import { currentMember, param, parse } from '../../lib/http';
 import { requirePermission } from '../../middleware/auth';
 import { limiter } from '../../middleware/security';
+import { MAX_BACKUP_BYTES } from './archive';
 import {
   createBackup,
   deleteBackup,
+  exportArchive,
+  importArchive,
   importBackup,
   listBackups,
   previewRestore,
   readBackup,
   restoreBackup,
+  secondCopyStatus,
+  updateSecondCopy,
 } from './backups.service';
 
 export function backupsRouter(ctx: AppContext): Router {
@@ -21,8 +29,9 @@ export function backupsRouter(ctx: AppContext): Router {
   router.use(requirePermission('backups.manage'));
   const strict = limiter(ctx.env, { limit: 10 });
   const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: 100 * 1024 * 1024, files: 1 },
+    // Archives with attached files can be large, so they wait on the disk instead of in memory.
+    storage: multer.diskStorage({ destination: os.tmpdir() }),
+    limits: { fileSize: 4 * 1024 * 1024 * 1024, files: 1 },
   });
 
   router.get('/', async (_req, res) => {
@@ -33,7 +42,28 @@ export function backupsRouter(ctx: AppContext): Router {
   });
   router.post('/import', strict, upload.single('file'), async (req, res) => {
     if (!req.file) throw badRequest('Choose a backup file', 'NO_FILE');
-    res.status(201).json(await importBackup(ctx, req.file.buffer));
+    const { path, size } = req.file;
+    try {
+      if (await isZip(path)) return void res.status(201).json(await importArchive(ctx, path));
+      if (size > MAX_BACKUP_BYTES) throw new AppError(413, 'FILE_TOO_LARGE', 'This file is too large');
+      res.status(201).json(await importBackup(ctx, await fs.readFile(path)));
+    } finally {
+      await fs.rm(path, { force: true });
+    }
+  });
+  router.get('/copy', async (_req, res) => {
+    res.json(await secondCopyStatus(ctx));
+  });
+  router.post('/copy', strict, async (_req, res) => {
+    await updateSecondCopy(ctx);
+    res.json(await secondCopyStatus(ctx));
+  });
+  router.get('/:id/archive', async (req, res) => {
+    const id = param(req);
+    const archive = await exportArchive(ctx, id);
+    res.attachment(`worknest-${id}.zip`).type('application/zip');
+    // A failure halfway cuts the connection, so the browser reports a failed download.
+    await pipeline(archive, res).catch((err: unknown) => ctx.logger.warn({ err }, 'download not completed'));
   });
   router.get('/:id/download', async (req, res) => {
     const id = param(req);
@@ -52,6 +82,16 @@ export function backupsRouter(ctx: AppContext): Router {
     res.status(204).end();
   });
   return router;
+}
+
+async function isZip(path: string): Promise<boolean> {
+  const file = await fs.open(path);
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(2), 0, 2, 0);
+    return bytesRead === 2 && buffer.toString('latin1') === 'PK';
+  } finally {
+    await file.close();
+  }
 }
 
 export function storageRouter(ctx: AppContext): Router {

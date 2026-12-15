@@ -21,6 +21,7 @@ export const COLLECTION_FOLDERS: Record<CollectionName, string> = {
   activity: 'activity',
   notifications: 'notifications',
   attachments: 'attachments/records',
+  trash: 'trash',
   sessions: 'system/sessions',
   recoveryLog: 'system/recovery-log',
 };

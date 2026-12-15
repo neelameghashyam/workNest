@@ -4,14 +4,23 @@ import { CSS } from '@dnd-kit/utilities';
 import { DueDate } from '@/components/common/due-date';
 import { PriorityGlyph, TypeIcon } from '@/components/common/glyphs';
 import { MemberAvatar } from '@/components/common/member';
-import { Badge } from '@/components/ui/surface';
+import { Badge, Progress } from '@/components/ui/surface';
 import { useConfig } from '@/features/auth/session';
 import { IssueLink } from '@/features/issues/issue-link';
 import { IssueSigns } from '@/features/issues/issue-table';
 import { cn } from '@/lib/utils';
 
-export function CardFace({ issue, className }: { issue: IssueSummary; className?: string }) {
+export function CardFace({
+  issue,
+  showEpic = true,
+  className,
+}: {
+  issue: IssueSummary;
+  showEpic?: boolean;
+  className?: string;
+}) {
   const { priorityLabels } = useConfig();
+  const { epic, progress } = issue;
   return (
     <div
       className={cn('flex flex-col gap-2 rounded-md border border-line bg-raised p-2.5 text-sm', className)}
@@ -22,6 +31,16 @@ export function CardFace({ issue, className }: { issue: IssueSummary; className?
         </span>
         {issue.assigneeId && <MemberAvatar id={issue.assigneeId} />}
       </div>
+      {showEpic && epic && (
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-2" title={`Epic: ${epic.title}`}>
+          <TypeIcon type="EPIC" className="size-3.5 shrink-0" />
+          <span className="sr-only">Epic: </span>
+          <span className="truncate">{epic.title}</span>
+        </span>
+      )}
+      {issue.type === 'EPIC' && progress.total > 0 && (
+        <Progress value={progress.done} max={progress.total} label={`Issues of ${issue.key} done`} />
+      )}
       {issue.labels.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {issue.labels.map((label) => (
@@ -55,7 +74,15 @@ export function CardFace({ issue, className }: { issue: IssueSummary; className?
 }
 
 /** One link that opens the issue and can be dragged with the pointer or the space bar. */
-export function IssueCard({ issue, disabled }: { issue: IssueSummary; disabled: boolean }) {
+export function IssueCard({
+  issue,
+  disabled,
+  showEpic,
+}: {
+  issue: IssueSummary;
+  disabled: boolean;
+  showEpic: boolean;
+}) {
   const { setNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({
     id: issue.id,
     disabled,
@@ -71,7 +98,7 @@ export function IssueCard({ issue, disabled }: { issue: IssueSummary; disabled: 
         aria-roledescription="draggable issue"
         className={cn('block touch-manipulation rounded-md', isDragging && 'opacity-35')}
       >
-        <CardFace issue={issue} className="hover:border-line-strong" />
+        <CardFace issue={issue} showEpic={showEpic} className="hover:border-line-strong" />
       </IssueLink>
     </li>
   );

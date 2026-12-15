@@ -1,4 +1,4 @@
-import type { IssueStatus, IssueType, LinkType, Priority } from './constants';
+import type { EmailTopic, IssueStatus, IssueType, LinkType, Priority } from './constants';
 import type {
   ActivityEvent,
   AppConfig,
@@ -18,7 +18,7 @@ export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
 
-export type Member = Omit<MemberRecord, 'googleSub'>;
+export type Member = Omit<MemberRecord, 'googleSub' | 'emailTopics'>;
 
 /** A verified Google account that is not a member yet. */
 export interface PendingIdentity {
@@ -82,11 +82,22 @@ export interface ProjectView extends Project {
   activeSprintId: string | null;
 }
 
+/** Work directly below an issue: the issues of an epic, or the subtasks of any other issue. */
+export interface ChildProgress {
+  total: number;
+  done: number;
+  points: number;
+  donePoints: number;
+}
+export type EpicRef = Pick<Issue, 'id' | 'key' | 'title'>;
+
 /** An issue without its long-form documents, plus the counters used by lists and boards. */
 export interface IssueSummary extends Omit<Issue, 'description' | 'acceptanceCriteria' | 'links'> {
   commentCount: number;
   attachmentCount: number;
-  subtasks: { total: number; done: number };
+  progress: ChildProgress;
+  /** The epic it belongs to. Subtasks take it from their parent. */
+  epic: EpicRef | null;
   loggedMinutes: number;
   blocked: boolean;
 }
@@ -110,8 +121,56 @@ export interface IssueDetail extends Issue {
   children: IssueRef[];
   relations: IssueRelation[];
   attachments: Attachment[];
+  progress: ChildProgress;
+  epic: EpicRef | null;
   commentCount: number;
   loggedMinutes: number;
+}
+
+export interface EmailSettings {
+  /** Whether this server can send email at all. */
+  available: boolean;
+  address: string;
+  topics: EmailTopic[];
+}
+
+export interface TrashItem {
+  id: string;
+  issue: IssueRef;
+  projectId: string;
+  reporterId: string;
+  deletedAt: string;
+  deletedBy: string;
+  /** After this moment the issue is removed for good. */
+  expiresAt: string;
+  subtasks: number;
+  comments: number;
+  attachments: number;
+}
+/** An issue that was left as it is, and why. */
+export interface SkippedIssue {
+  issueId: string;
+  /** Null when it no longer exists. */
+  key: string | null;
+  reason: string;
+}
+export interface BulkUpdateResult {
+  changed: number;
+  skipped: SkippedIssue[];
+}
+export interface BulkDeleteResult {
+  /** In the order in which they can be restored. */
+  deleted: TrashItem[];
+  skipped: SkippedIssue[];
+}
+export interface RestoredMany {
+  restored: RestoredIssue[];
+  skipped: SkippedIssue[];
+}
+export interface RestoredIssue {
+  issue: IssueRef;
+  /** What could not be brought back exactly as it was. */
+  notes: string[];
 }
 
 export interface SprintView extends Sprint {
@@ -263,6 +322,20 @@ export interface BackupListItem {
   kind: BackupKind;
   createdAt: string;
   sizeBytes: number;
+}
+/** State of the copy that is kept outside the storage account. */
+export interface BackupCopyStatus {
+  /** Null when no second copy is set up. */
+  folder: string | null;
+  backups: number;
+  /** When the newest backup in the folder was made. */
+  newest: string | null;
+  running: boolean;
+  error: string | null;
+}
+export interface ImportedBackup extends BackupListItem {
+  /** Attached files that were missing in storage and are back now. */
+  filesAdded: number;
 }
 export interface RestorePreview {
   valid: boolean;

@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { ISSUE_STATUSES, ISSUE_TYPES, LINK_TYPES, PRIORITIES, PROJECT_STATUSES } from './constants';
+import {
+  BULK_LIMIT,
+  ISSUE_STATUSES,
+  ISSUE_TYPES,
+  LINK_TYPES,
+  PRIORITIES,
+  PROJECT_STATUSES,
+  EMAIL_TOPIC_NAMES,
+} from './constants';
 import { isValidTimeZone } from './dates';
 import { dateSchema, idSchema } from './records';
 import { richTextSchema } from './richtext';
@@ -95,9 +103,28 @@ export const assignIssueSchema = z.object({
   version: expectedVersion.optional(),
 });
 export const createLinkSchema = z.object({ type: z.enum(LINK_TYPES), issueId: idSchema });
+const idsSchema = z.array(idSchema).min(1).max(BULK_LIMIT, `Choose ${BULK_LIMIT} issues at most`);
+/** One change for many issues. Labels are added and removed, so that the others on each issue stay. */
+export const bulkUpdateSchema = z.object({
+  issueIds: idsSchema,
+  change: z
+    .object({
+      status: z.enum(ISSUE_STATUSES),
+      priority: z.enum(PRIORITIES),
+      assigneeId: idSchema.nullable(),
+      sprintId: idSchema.nullable(),
+      epicId: idSchema.nullable(),
+      addLabels: uniqueTags(20),
+      removeLabels: uniqueTags(20),
+    })
+    .partial()
+    .refine((change) => Object.values(change).some((v) => v !== undefined), 'Choose what to change'),
+});
+export const bulkIdsSchema = z.object({ issueIds: idsSchema });
+export const restoreManySchema = z.object({ ids: z.array(idSchema).min(1).max(BULK_LIMIT) });
 /** Moves issues into a sprint, or to the backlog when `sprintId` is null, optionally to a certain position. */
 export const planIssuesSchema = z.object({
-  issueIds: z.array(idSchema).min(1).max(200),
+  issueIds: idsSchema,
   sprintId: idSchema.nullable(),
   beforeId: idSchema.nullish(),
   afterId: idSchema.nullish(),
@@ -123,6 +150,8 @@ export const issueQuerySchema = z
     assigneeId: list,
     label: list,
     component: list,
+    /** Ids of epics, or `none`. Covers the epic itself, its issues and their subtasks. */
+    epicId: list,
     /** Sprint id, or `none` for the backlog. */
     sprintId: idSchema,
     parentId: idSchema,
@@ -160,6 +189,8 @@ export const startSprintSchema = z
   .refine(datesInOrder, datesMessage);
 /** Unfinished issues go to this sprint, or to the backlog when null. */
 export const completeSprintSchema = z.object({ moveUnfinishedTo: idSchema.nullable() });
+
+export const updateEmailSettingsSchema = z.object({ topics: z.array(z.enum(EMAIL_TOPIC_NAMES)).max(20) });
 
 export const updateWorkspaceSchema = z
   .object({ name: name(60), timezone, weekStartsOn: z.union([z.literal(0), z.literal(1)]) })
@@ -208,6 +239,7 @@ export const searchQuerySchema = z.object({ q: z.string().trim().min(1).max(200)
 
 export type CreateIssueInput = z.input<typeof createIssueSchema>;
 export type UpdateIssueInput = z.input<typeof updateIssueSchema>;
+export type BulkUpdateInput = z.input<typeof bulkUpdateSchema>;
 export type PlanIssuesInput = z.input<typeof planIssuesSchema>;
 export type MoveIssueInput = z.input<typeof moveIssueSchema>;
 export type CreateProjectInput = z.input<typeof createProjectSchema>;

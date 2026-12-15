@@ -11,27 +11,29 @@ import { PriorityGlyph, StatusLabel, TypeIcon } from '@/components/common/glyphs
 import { MemberAvatar } from '@/components/common/member';
 import { RichTextPreview } from '@/components/editor';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/controls';
-import { Select } from '@/components/ui/select';
 import { Badge, ErrorState, Notice, SkeletonRows } from '@/components/ui/surface';
 import { announcements, useIssueDnd } from '@/features/boards/use-issue-dnd';
 import { useConfig } from '@/features/auth/session';
 import { patchCached, useIssues, usePlanIssues } from '@/features/issues/api';
+import { BulkBar } from '@/features/issues/bulk-bar';
 import { IssueFilterBar } from '@/features/issues/issue-filter-bar';
 import { IssueLink } from '@/features/issues/issue-link';
 import { IssueSigns } from '@/features/issues/issue-table';
 import { QuickAdd } from '@/features/issues/quick-add';
+import { SelectBox } from '@/features/issues/select-box';
 import { useIssueFilters } from '@/features/issues/use-issue-filters';
 import { isOpen, useCurrentProject } from '@/features/projects/api';
 import { NoProject } from '@/features/projects/no-project';
 import { plural } from '@/lib/format';
 import { useStoredState } from '@/lib/use-stored-state';
+import { useSelection, type Selection } from '@/lib/use-selection';
 import { cn } from '@/lib/utils';
 import { useMayManageSprints, useSprints } from './api';
 import { SprintDialog } from './sprint-dialogs';
 import { SprintActions, SprintBadge, sprintDates } from './sprint-parts';
 
 const BACKLOG = 'backlog';
+const useClosedSections = () => useStoredState<string[]>('backlog-closed', []);
 
 function RowFace({
   issue,
@@ -57,6 +59,16 @@ function RowFace({
         {issue.title}
       </IssueLink>
       <IssueSigns issue={issue} />
+      {issue.epic && (
+        <span
+          className="hidden max-w-40 min-w-0 items-center gap-1 text-xs text-ink-3 lg:flex"
+          title={`Epic: ${issue.epic.title}`}
+        >
+          <TypeIcon type="EPIC" className="size-3.5 shrink-0" />
+          <span className="sr-only">Epic: </span>
+          <span className="truncate">{issue.epic.title}</span>
+        </span>
+      )}
       <span className="hidden gap-1 lg:flex">
         {issue.labels.slice(0, 2).map((label) => (
           <Badge key={label} className="font-normal">
@@ -81,13 +93,11 @@ function RowFace({
 
 function Row({
   issue,
-  selected,
-  onSelect,
+  selection,
   readOnly,
 }: {
   issue: IssueSummary;
-  selected: boolean;
-  onSelect: (selected: boolean) => void;
+  selection: Selection;
   readOnly: boolean;
 }) {
   const { setNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({
@@ -102,7 +112,7 @@ function Row({
       onPointerDown={listeners?.onPointerDown as React.PointerEventHandler | undefined}
       className={cn(
         'group border-b border-line bg-surface last:border-0 hover:bg-sunken/60',
-        selected && 'bg-accent-soft hover:bg-accent-soft',
+        selection.ids.has(issue.id) && 'bg-accent-soft hover:bg-accent-soft',
         isDragging && 'opacity-35',
       )}
     >
@@ -121,15 +131,7 @@ function Row({
             </button>
           )
         }
-        checkbox={
-          !readOnly && (
-            <Checkbox
-              aria-label={`Select ${issue.key}`}
-              checked={selected}
-              onCheckedChange={(checked) => onSelect(checked === true)}
-            />
-          )
-        }
+        checkbox={!readOnly && <SelectBox id={issue.id} label={issue.key} selection={selection} />}
       />
     </li>
   );
@@ -145,7 +147,6 @@ function Section({
   empty,
   readOnly,
   selection,
-  onSelect,
   children,
 }: {
   id: string;
@@ -156,11 +157,10 @@ function Section({
   goal?: ReactNode;
   empty: string;
   readOnly: boolean;
-  selection: ReadonlySet<string>;
-  onSelect: (ids: string[], selected: boolean) => void;
+  selection: Selection;
   children?: ReactNode;
 }) {
-  const [closed, setClosed] = useStoredState<string[]>('backlog-closed', []);
+  const [closed, setClosed] = useClosedSections();
   const open = !closed.includes(id);
   const { setNodeRef, isOver } = useDroppable({ id, disabled: readOnly });
   return (
@@ -188,13 +188,7 @@ function Section({
           <SortableContext items={issues.map((i) => i.id)} strategy={verticalListSortingStrategy}>
             <ul>
               {issues.map((issue) => (
-                <Row
-                  key={issue.id}
-                  issue={issue}
-                  readOnly={readOnly}
-                  selected={selection.has(issue.id)}
-                  onSelect={(selected) => onSelect([issue.id], selected)}
-                />
+                <Row key={issue.id} issue={issue} readOnly={readOnly} selection={selection} />
               ))}
             </ul>
           </SortableContext>
@@ -229,7 +223,6 @@ export function Component() {
   const plan = usePlanIssues();
   const mayManage = useMayManageSprints();
   const [creating, setCreating] = useState(false);
-  const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
 
   const open = useMemo(() => (sprints ?? []).filter((s) => s.status !== 'COMPLETED'), [sprints]);
   const wanted = state.filters.type;
@@ -243,6 +236,17 @@ export function Component() {
     }
     return result;
   }, [data, open, wanted]);
+
+  const [closed] = useClosedSections();
+  // In the order on screen. Issues in closed sections cannot be seen, so they cannot be selected either.
+  const visible = useMemo(
+    () =>
+      [...open.map((s) => s.id), BACKLOG]
+        .filter((id) => !closed.includes(id))
+        .flatMap((id) => lists[id] ?? []),
+    [open, closed, lists],
+  );
+  const selection = useSelection(useMemo(() => visible.map((i) => i.id), [visible]));
 
   const dnd = useIssueDnd({
     lists,
@@ -265,20 +269,8 @@ export function Component() {
       />
     );
   const readOnly = !isOpen(project);
-  const select = (ids: string[], selected: boolean) =>
-    setSelection((current) => {
-      const next = new Set(current);
-      for (const id of ids)
-        if (selected) next.add(id);
-        else next.delete(id);
-      return next;
-    });
-  // Only what is still visible counts, so a filter never hides part of a bulk change.
-  const chosen = Object.values(lists)
-    .flat()
-    .filter((i) => selection.has(i.id));
   const listName = (id: string) => open.find((s) => s.id === id)?.name ?? 'the backlog';
-  const common = { readOnly, selection, onSelect: select };
+  const common = { readOnly, selection };
   const running = open.some((s) => s.status === 'ACTIVE');
 
   const section = (sprint: SprintView) => (
@@ -355,34 +347,7 @@ export function Component() {
           </DragOverlay>
         </DndContext>
       )}
-      {chosen.length > 0 && (
-        <div
-          role="region"
-          aria-label="Selected issues"
-          className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-md border border-line-strong bg-raised py-2 pr-2 pl-4 text-sm shadow-pop"
-        >
-          <span className="tnum whitespace-nowrap">{plural(chosen.length, 'issue')} selected</span>
-          <Select
-            aria-label="Move selected issues"
-            className="w-44"
-            value={null}
-            placeholder="Move to…"
-            options={[
-              ...open.map((s) => ({ value: s.id, label: s.name })),
-              { value: BACKLOG, label: 'Backlog' },
-            ]}
-            onChange={(to) =>
-              plan.mutate(
-                { issueIds: chosen.map((i) => i.id), sprintId: to === BACKLOG ? null : to },
-                { onSuccess: () => setSelection(new Set()) },
-              )
-            }
-          />
-          <Button variant="ghost" onClick={() => setSelection(new Set())}>
-            Clear
-          </Button>
-        </div>
-      )}
+      {!readOnly && <BulkBar issues={visible} selection={selection} projectId={project.id} />}
     </Page>
   );
 }

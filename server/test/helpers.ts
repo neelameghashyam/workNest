@@ -7,6 +7,7 @@ import { createApp } from '../src/app';
 import { loadEnv } from '../src/config/env';
 import type { AppContext } from '../src/context';
 import { DriveStorageService } from '../src/integrations/storage/drive-storage-service';
+import type { Mailer } from '../src/integrations/mail/mailer';
 import { MemoryDriver } from '../src/integrations/storage/memory-driver';
 import type { IdentityProvider } from '../src/modules/auth/identity';
 
@@ -60,7 +61,12 @@ export interface TestApp {
 }
 
 export async function createTestApp(
-  options: { identity?: IdentityProvider; env?: Record<string, string>; driver?: MemoryDriver } = {},
+  options: {
+    identity?: IdentityProvider;
+    mailer?: Mailer;
+    env?: Record<string, string>;
+    driver?: MemoryDriver;
+  } = {},
 ): Promise<TestApp> {
   const driver = options.driver ?? new MemoryDriver();
   const logger = pino({ level: 'silent' });
@@ -87,6 +93,7 @@ export async function createTestApp(
     logger,
     storage,
     identity: options.identity ?? null,
+    mailer: options.mailer ?? null,
     clock: () => time.now,
     setupCode: SETUP_CODE,
   });
